@@ -45,6 +45,10 @@ jobs:
         run: npm run bateria
         env:
           ESQUADRO_BROWSER: chrome
+      - name: Carga (planilha com 250 contratos e tempo de cada tela)
+        run: npm run carga
+        env:
+          ESQUADRO_BROWSER: chrome
       - uses: actions/configure-pages@v6
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v5

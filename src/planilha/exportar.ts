@@ -169,6 +169,8 @@ function valoresContrato(db: Database, c: Contrato, hoje: ISODate): Record<strin
     aluguelAtual: reais(atual),
     aluguelInicial: atual !== c.aluguel ? reais(c.aluguel) : undefined,
     ultimoReajuste: mesBR(ultimo),
+    // sem o campo, escreve "Nenhum": vazio na volta seria lido como "pago até o mês passado"
+    emDiaAte: c.emDiaAte ? mesBR(c.emDiaAte) : mesChave(c.primeiroVencimento) < mesChave(hoje) ? 'Nenhum' : undefined,
     diaVencimento: c.diaVencimento,
     primeiroVencimento: c.primeiroVencimento,
     indice: c.indice,

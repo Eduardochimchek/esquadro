@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bancoVazio } from './store';
 import { validarContrato } from './actions';
+import { parcelasEmAtraso } from './selectors';
 import {
   alertas,
   aluguelVigente,
@@ -303,5 +304,8 @@ describe('planilha com os dados de exemplo', () => {
     const plano = planejarImportacao(bancoVazio(), lerPlanilha(abas), dia);
     expect(plano.erros).toEqual([]);
     for (const k of ['pessoas', 'imoveis', 'contratos', 'pagamentos'] as const) expect(plano.db[k].length, k).toBe(db[k].length);
+    // e o sentido não muda: os mesmos aluguéis em atraso, com os mesmos valores
+    const atrasos = (d: Database) => parcelasEmAtraso(d, dia).map((l) => `${l.contrato.codigo} ${l.parcela.ref} ${l.parcela.saldo}`).sort();
+    expect(atrasos(plano.db)).toEqual(atrasos(db));
   });
 });

@@ -6,14 +6,14 @@
 //    os erros (linhas que ficam de fora) e os avisos (entram, mas vale conferir).
 // Reimportar a mesma planilha atualiza em vez de duplicar: casa pelo código e pelo CPF/CNPJ.
 
-import { addMesesChave, mesChave, type ISODate } from '../lib/dates';
+import { addMesesChave, mesChave, mesLongo, type ISODate } from '../lib/dates';
 import { parseMoeda, type Centavos } from '../lib/format';
 import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDigitos } from '../lib/br';
 import { parsePct } from '../lib/numeros';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
 import { codigoSugerido, fimDoPrazo, primeiroVencimentoPadrao, reajusteDaVez, vencimentoDaParcela } from '../data/selectors';
-import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
+import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Mes, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
 import { INDICES } from '../data/types';
 import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
 
@@ -113,6 +113,8 @@ export function lerPlanilha(abas: AbaLida[]): Leitura {
 // ---------------- conversões ----------------
 
 class ErroCelula extends Error {}
+
+const NENHUM = 'nenhum';
 
 const MESES: Record<string, number> = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
 
@@ -260,6 +262,8 @@ function converterCelula(col: ColunaModelo, v: Celula): string | number | undefi
     case 'data':
       return converterData(v);
     case 'mes':
+      // "Aluguéis pagos até": "Nenhum" = cobrar desde o 1º aluguel
+      if (col.chave === 'emDiaAte' && /^(nenhum|-)$/i.test(textoDe(v))) return NENHUM;
       return converterMes(v);
     case 'dinheiro':
       return converterDinheiro(v);
@@ -543,6 +547,22 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     resumo.push(r);
   }
 
+  // Primeiro mês com pagamento na aba Pagamentos, por código de contrato: sem "Aluguéis pagos até",
+  // os meses antes dele contam como acertados antes do sistema (ninguém digita anos de histórico).
+  const primeiroPagoNaPlanilha = new Map<string, Mes>();
+  for (const l of leitura.abas.pagamentos ?? []) {
+    const cod = textoDe(l.valores.contrato ?? null).toUpperCase();
+    let mes: Mes | undefined;
+    try {
+      mes = converterMes(l.valores.mes ?? null);
+    } catch {
+      mes = undefined;
+    }
+    if (cod && mes && (!primeiroPagoNaPlanilha.has(cod) || mes < primeiroPagoNaPlanilha.get(cod)!)) primeiroPagoNaPlanilha.set(cod, mes);
+  }
+  const mesHoje = mesChave(hoje);
+  const semHistorico: string[] = [];
+
   // ---- contratos ----
   {
     const aba = abaDe('contratos');
@@ -639,6 +659,20 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const codigoNaPlanilha = s(v.codigo)!;
       const antigo = idx >= 0 ? contratos[idx] : undefined;
       const primeiroVencimento = s(v.primeiroVencimento) ?? antigo?.primeiroVencimento ?? primeiroVencimentoPadrao(inicio, dia);
+      // aluguéis acertados antes do sistema: o que a planilha diz; senão o que já estava; senão o mês
+      // antes do primeiro pagamento da aba Pagamentos; sem pagamento nenhum, até o mês passado
+      const primeiroMes = mesChave(primeiroVencimento);
+      let emDiaAte = s(v.emDiaAte) === NENHUM ? undefined : (s(v.emDiaAte) ?? antigo?.emDiaAte);
+      if (!s(v.emDiaAte) && !antigo) {
+        const pago = primeiroPagoNaPlanilha.get(codigoNaPlanilha.toUpperCase());
+        if (pago) emDiaAte = addMesesChave(pago, -1);
+        else if (primeiroMes < mesHoje) {
+          emDiaAte = addMesesChave(mesHoje, -1);
+          semHistorico.push(codigoNaPlanilha);
+        }
+      }
+      if (emDiaAte && emDiaAte > mesHoje) emDiaAte = mesHoje;
+      if (emDiaAte && emDiaAte < primeiroMes) emDiaAte = undefined;
       const base: Contrato = {
         id: antigo?.id ?? uid('c'),
         codigo,
@@ -654,6 +688,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         primeiroVencimento,
         indice,
         reajusteBase: ultimoReajuste,
+        emDiaAte,
         garantia,
         garantiaValor: n(v.garantiaValor),
         garantiaDetalhe: s(v.garantiaDetalhe),
@@ -753,6 +788,14 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       r.novos++;
     }
     resumo.push(r);
+  }
+
+  if (semHistorico.length) {
+    const lista = semHistorico.length > 6 ? `${semHistorico.slice(0, 6).join(', ')} e mais ${semHistorico.length - 6}` : semHistorico.join(', ');
+    avisos.push({
+      aba: abaDe('contratos').nome,
+      texto: `${semHistorico.length === 1 ? 'O contrato' : `${semHistorico.length} contratos`} sem "Aluguéis pagos até" e sem pagamento na aba Pagamentos (${lista}): considerei pagos os aluguéis até ${mesLongo(addMesesChave(mesHoje, -1))}. Se alguém deve meses anteriores, preencha a coluna e suba de novo.`,
+    });
   }
 
   const total = resumo.reduce((t, x) => t + x.novos + x.atualizados, 0);

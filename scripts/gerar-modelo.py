@@ -267,7 +267,7 @@ def montar_leiame(ws):
         ("3. Inquilinos", "Quem aluga. Empresa também entra aqui (Pessoa = Jurídica)."),
         ("4. Fiadores", "Só se algum contrato tiver fiador."),
         ("5. Contratos", "Um por linha, ligando imóvel (IMO-...), inquilino (INQ-...) e fiador (FIA-...). O término calcula sozinho."),
-        ("6. Pagamentos", "Opcional: os aluguéis já pagos, para o sistema saber quem está em dia e quem está devendo."),
+        ("6. Pagamentos", "Opcional: os aluguéis já pagos, para o sistema saber quem está em dia e quem está devendo. Contrato antigo não precisa do histórico: veja \"Contrato antigo\" abaixo."),
     ]
     for a, b in passos:
         escreve(a, b, altura=30)
@@ -280,6 +280,7 @@ def montar_leiame(ws):
         ("Percentuais", "Só o número: 10 vira 10%. Juros de 1% ao mês: digite 1."),
         ("CPF e CNPJ", "Com ou sem pontos. O CNPJ novo, com letras, também serve."),
         ("Mês do aluguel", "Na aba Pagamentos: 04/2026 (mês em que o aluguel venceu)."),
+        ("Contrato antigo", "Na aba Contratos, coluna \"Aluguéis pagos até\": o último mês já pago (11/2026). Os meses antes dele não viram atraso. Alguém deve desde o começo? Escreva Nenhum. Em branco: conta a partir do 1º pagamento da aba Pagamentos (sem nenhum, até o mês passado)."),
         ("Códigos", "Já vêm numerados (PRO-001, IMO-001...). São eles que ligam uma aba na outra. Não repita e não troque depois de importar."),
         ("Setinhas", "Colunas com lista (Pessoa, UF, Índice, Garantia...) têm uma setinha: escolha por ali."),
         ("Linhas cinza", "A linha Dica e a linha EXEMPLO podem ficar: o sistema ignora as duas."),

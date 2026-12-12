@@ -26,3 +26,4 @@ docs/screenshots/*
 !docs/screenshots/pagamento-celular.png
 !docs/screenshots/boas-vindas-celular-tela.png
 !docs/screenshots/contrato-celular-escuro-tela.png
+__pycache__/

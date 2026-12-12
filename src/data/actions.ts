@@ -181,6 +181,8 @@ export function validarContrato(db: Database, e: ContratoEntrada): void {
   if (e.jurosMes < 0 || e.jurosMes > 1000) throw new Error('Juros ao mês entre 0% e 10%.');
   if (e.fim && e.fim < e.inicio) throw new Error('O término não pode ser antes do início.');
   if (e.garantia === 'fiador' && e.fiadorIds.length === 0) throw new Error('Garantia por fiador: escolha o fiador (ou troque a garantia).');
+  if (e.emDiaAte && !/^\d{4}-\d{2}$/.test(e.emDiaAte)) throw new Error('Mês dos aluguéis já acertados inválido.');
+  if (e.emDiaAte && e.emDiaAte > mesChave(hoje())) throw new Error('Os aluguéis acertados antes do sistema vão no máximo até o mês atual.');
   // um imóvel não pode ter dois contratos ativos ao mesmo tempo
   const fimNovo = e.encerradoEm ?? '9999-12-31';
   const conflito = db.contratos.find(

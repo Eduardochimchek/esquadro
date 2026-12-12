@@ -442,6 +442,53 @@ describe('planilha depois de cadastrar pela tela (códigos iguais, cadastros dif
   });
 });
 
+describe('aluguéis acertados antes do sistema (emDiaAte)', () => {
+  it('contrato antigo sem histórico: só conta atraso depois do mês acertado', () => {
+    const semMarca = contrato({ inicio: '2025-01-10', prazoMeses: 30 });
+    const db = { ...base(), contratos: [semMarca] };
+    expect(parcelasDoContrato(db, semMarca, HOJE, HOJE).filter((p) => p.status === 'atrasado')).toHaveLength(23);
+    const marcado = { ...semMarca, emDiaAte: '2026-10' };
+    const db2 = { ...base(), contratos: [marcado] };
+    const abertas = parcelasDoContrato(db2, marcado, HOJE, HOJE);
+    expect(abertas.map((p) => p.ref)).toEqual(['2026-11', '2026-12']);
+    expect(parcelaDoMes(db2, marcado, '2026-09', HOJE)).toBeUndefined();
+    expect(parcelaDoMes(db2, marcado, '2026-11', HOJE)?.status).toBe('atrasado');
+  });
+
+  it('pagamento lançado num mês acertado continua aparecendo', () => {
+    const c = { ...contrato({ inicio: '2025-01-10' }), emDiaAte: '2026-10' };
+    const db = { ...base(), contratos: [c], pagamentos: [{ id: 'pg', contratoId: c.id, ref: '2026-03', data: '2026-03-10', valor: 150000, multa: 0, juros: 0, desconto: 0, forma: 'PIX', criadoEm: '' }] };
+    expect(parcelasDoContrato(db, c, HOJE, HOJE).map((p) => p.ref)).toEqual(['2026-03', '2026-11', '2026-12']);
+  });
+
+  it('não aceita mês acertado no futuro', () => {
+    expect(() => salvarContrato(entrada({ emDiaAte: '2027-05' }))).toThrow(/mês atual/);
+  });
+
+  it('planilha: sem a coluna, conta a partir do 1º pagamento informado; sem pagamento, até o mês passado (com aviso)', async () => {
+    const arquivo = planilha({
+      imoveis: [
+        { codigo: 'IMO-001', proprietario: 'Dono Fictício', apelido: 'A', logradouro: 'Rua A', numero: '1' },
+        { codigo: 'IMO-002', proprietario: 'Dono Fictício', apelido: 'B', logradouro: 'Rua B', numero: '2' },
+        { codigo: 'IMO-003', proprietario: 'Dono Fictício', apelido: 'C', logradouro: 'Rua C', numero: '3' },
+        { codigo: 'IMO-004', proprietario: 'Dono Fictício', apelido: 'D', logradouro: 'Rua D', numero: '4' },
+      ],
+      contratos: [
+        { codigo: 'CON-001', imovel: 'IMO-001', inquilino: 'Ana Inquilina', inicio: '10/01/2024', prazoMeses: 36, aluguelAtual: 1000, diaVencimento: 10 },
+        { codigo: 'CON-002', imovel: 'IMO-002', inquilino: 'Ana Inquilina', inicio: '10/01/2024', prazoMeses: 36, aluguelAtual: 1000, diaVencimento: 10 },
+        { codigo: 'CON-003', imovel: 'IMO-003', inquilino: 'Ana Inquilina', inicio: '10/01/2024', prazoMeses: 36, aluguelAtual: 1000, diaVencimento: 10, emDiaAte: '06/2026' },
+        { codigo: 'CON-004', imovel: 'IMO-004', inquilino: 'Ana Inquilina', inicio: '10/01/2024', prazoMeses: 36, aluguelAtual: 1000, diaVencimento: 10, emDiaAte: 'Nenhum' },
+      ],
+      pagamentos: [{ contrato: 'CON-001', mes: '09/2026', data: '10/09/2026', valor: 1000 }],
+    });
+    const plano = planejarImportacao(base(), lerPlanilha(await lerXlsx(arquivo)), HOJE);
+    expect(plano.erros).toEqual([]);
+    const em = (cod: string) => plano.db.contratos.find((c) => c.codigo === cod)!.emDiaAte;
+    expect([em('CON-001'), em('CON-002'), em('CON-003'), em('CON-004')]).toEqual(['2026-08', '2026-11', '2026-06', undefined]);
+    expect(plano.avisos.find((a) => /CON-002/.test(a.texto))?.texto).toMatch(/considerei pagos os aluguéis até novembro de 2026/);
+  });
+});
+
 describe('dados do escritório', () => {
   it('CNPJ digitado com máscara é guardado normalizado; dígito errado é recusado', () => {
     salvarEmpresa({ documento: '11.222.333/0001-81' });

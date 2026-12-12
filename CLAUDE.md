@@ -17,6 +17,7 @@ npm test             # vitest
 npm run build
 npm run smoke        # ponta a ponta no navegador (precisa de build)
 npm run bateria      # o sistema inteiro pela tela, do banco zerado: cadastros, fotos, pagamento, repasse, cópia, planilha com erros, celular
+npm run carga        # planilha grande (250 contratos, ~1.600 pagamentos): tempo da importação e de cada tela, no computador e no celular lento
 npm run screenshots  # capturas desktop/celular, claro/escuro; acusa rolagem lateral e erro no console
 npm run modelo       # gera public/modelo-planilha-esquadro.xlsx (Python + openpyxl); --downloads copia para Downloads
 npm run guia         # gera docs/como-preencher-a-planilha.pdf e .png; --downloads copia para Downloads
@@ -39,6 +40,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - **Datas de negócio `YYYY-MM-DD`**, mês de referência `YYYY-MM`. Use `lib/dates.ts`; nunca `new Date('2026-11-09')`.
 - **CNPJ pode ser alfanumérico** (`normalizarDocumento`, `documentoValido`). Mostre CPF em lista com `documentoProtegido`.
 - **Parcelas são derivadas** do contrato (`parcelasDoContrato`, `montarParcela`); só gravamos fatos: contrato, pagamento, reajuste, avulso, repasse, documento. Status (`pago`, `atrasado`, `hoje`, `parcial`, `aberto`) e alertas são derivados, nunca gravados.
+- **Aluguéis acertados antes do sistema** (`Contrato.emDiaAte`, mês): parcelas até ele não aparecem como atraso, cobrança nem repasse (a não ser que tenham pagamento lançado). Contrato novo pela tela com início no passado **tem de responder** até quando está em dia (ou "cobrar desde o 1º"). Na planilha, coluna "Aluguéis pagos até" (aceita "Nenhum"); em branco, vale o mês antes do 1º pagamento da aba Pagamentos ou, sem pagamento, o mês passado, com aviso. A exportação escreve "Nenhum" quando não há, para a ida e volta não mudar os atrasos.
 - Primeiro vencimento padrão: mês seguinte ao início, no dia do vencimento (dia 31 vira o último dia do mês).
 - Contrato depois do fim do prazo **continua** (prazo indeterminado) até ser encerrado.
 - Atraso: multa uma vez (padrão 10%) + juros ao mês pró-rata por dia (padrão 1%), sobre o valor em aberto da parcela (`encargosDeAtraso`). Na baixa, o usuário pode tirar ou ajustar.
@@ -103,3 +105,5 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 1. Regra da taxa de administração (sobre o quê incide; se há taxa da primeira locação).
 2. Cores e nome do produto (hoje "Esquadro", verde-veneziana e papel-manilha).
 3. Se quer boleto/PIX gerado pelo sistema, régua de cobrança e um servidor (para usar em mais de um computador).
+4. Regra do "Aluguéis pagos até" quando a planilha vem sem a coluna e sem pagamentos (hoje: considera pago até o mês passado e avisa). A alternativa seria cobrar tudo desde o início.
+5. Prioridades da pesquisa de mercado (`docs/PESQUISA.md`): informe de rendimentos, DIMOB, IPTU/condomínio, vistoria.

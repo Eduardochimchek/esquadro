@@ -229,7 +229,13 @@ export function parcelasDoContrato(db: Database, c: Contrato, ate: ISODate, hoje
   const pagas = new Set((indice(db).pagamentos.get(c.id) ?? []).map((p) => p.ref));
   const maiorPago = [...pagas].sort().at(-1) ?? '';
   const lista: Parcela[] = [];
-  for (let n = 1; n < 1200; n++) {
+  // meses acertados antes do sistema ficam de fora (a não ser que tenham pagamento lançado)
+  const inicio = c.emDiaAte ? Math.max(1, numeroDaParcela(c, c.emDiaAte) + 1) : 1;
+  for (let n = 1; n < inicio; n++) {
+    const ref = mesChave(vencimentoDaParcela(c, n));
+    if (pagas.has(ref)) lista.push(montarParcela(db, c, n, hoje));
+  }
+  for (let n = inicio; n < 1200; n++) {
     const venc = vencimentoDaParcela(c, n);
     const ref = mesChave(venc);
     if (venc > limite && ref > maiorPago) break;
@@ -238,11 +244,14 @@ export function parcelasDoContrato(db: Database, c: Contrato, ate: ISODate, hoje
   return lista;
 }
 
+/** O mês foi acertado antes de usar o sistema (não cobra, não repassa). */
+export const acertadoAntes = (c: Contrato, ref: Mes): boolean => !!c.emDiaAte && ref <= c.emDiaAte;
+
 /** Parcela de um mês específico (ou undefined se o contrato não cobra naquele mês). */
 export function parcelaDoMes(db: Database, c: Contrato, ref: Mes, hoje: ISODate): Parcela | undefined {
   const n = numeroDaParcela(c, ref);
   if (n < 1) return undefined;
-  if (c.encerradoEm && ref > mesChave(c.encerradoEm)) {
+  if (acertadoAntes(c, ref) || (c.encerradoEm && ref > mesChave(c.encerradoEm))) {
     const temPagamento = (indice(db).pagamentos.get(c.id) ?? []).some((p) => p.ref === ref);
     if (!temPagamento) return undefined;
   }

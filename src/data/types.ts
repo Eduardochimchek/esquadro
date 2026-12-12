@@ -144,6 +144,12 @@ export interface Contrato {
   indice: Indice;
   /** último reajuste feito antes de o contrato entrar no sistema ('YYYY-MM'): alertas contam a partir dele */
   reajusteBase?: Mes;
+  /**
+   * Aluguéis acertados antes de usar o sistema, até este mês ('YYYY-MM') inclusive: não entram como
+   * atraso, cobrança nem repasse. Sem ele, todo mês desde o 1º vencimento conta (contrato antigo
+   * cadastrado sem o histórico de pagamentos apareceria com meses e meses de atraso).
+   */
+  emDiaAte?: Mes;
   garantia: Garantia;
   garantiaValor?: Centavos;
   garantiaDetalhe?: string;

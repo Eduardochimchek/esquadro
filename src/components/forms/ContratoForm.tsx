@@ -8,7 +8,7 @@ import { getDb, useDb } from '../../data/store';
 import { salvarContrato, type ContratoEntrada } from '../../data/actions';
 import { codigoSugerido, contratoAtualDoImovel, fimDoPrazo, pctTexto, primeiroVencimentoPadrao, taxaDoContrato } from '../../data/selectors';
 import { INDICES, type Contrato, type Garantia, type Id } from '../../data/types';
-import { addMeses, dataBR, hoje, mesChave } from '../../lib/dates';
+import { addMeses, addMesesChave, dataBR, hoje, mesChave, mesLongo } from '../../lib/dates';
 import { parseInteiro } from '../../lib/numeros';
 import { uid } from '../../lib/util';
 import { Icone } from '../Icone';
@@ -53,6 +53,9 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
     };
   });
   const [fimManual, setFimManual] = useState(!!existente && existente.fim !== fimDoPrazo(existente.inicio, existente.prazoMeses));
+  // contrato que começou antes de usar o sistema: até que mês os aluguéis já estão acertados?
+  // novo contrato precisa responder (sem resposta, todo mês desde o início viraria atraso)
+  const [emDia, setEmDia] = useState<string>(existente ? (existente.emDiaAte ?? '') : 'escolha');
   const [vencManual, setVencManual] = useState(!!existente && existente.primeiroVencimento !== primeiroVencimentoPadrao(existente.inicio, existente.diaVencimento));
   const set = <K extends keyof Contrato>(k: K, v: Contrato[K] | undefined) => setC((x) => ({ ...x, [k]: v }));
 
@@ -69,16 +72,22 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
   const fim = fimManual && c.fim ? c.fim : c.inicio && c.prazoMeses ? fimDoPrazo(c.inicio, c.prazoMeses) : '';
   const primeiro = vencManual && c.primeiroVencimento ? c.primeiroVencimento : c.inicio && c.diaVencimento ? primeiroVencimentoPadrao(c.inicio, c.diaVencimento) : '';
   const contratoAntigo = !!c.inicio && addMeses(c.inicio, 12) <= hoje();
+  const mesHoje = mesChave(hoje());
+  const temMesesPassados = !!primeiro && mesChave(primeiro) < mesHoje;
+  const mesesPassados: string[] = [];
+  if (temMesesPassados) for (let m = addMesesChave(mesHoje, -1); m >= mesChave(primeiro) && mesesPassados.length < 600; m = addMesesChave(m, -1)) mesesPassados.push(m);
   const taxaPadrao = c.imovelId ? taxaDoContrato(db, { ...(c as Contrato), taxaAdministracao: undefined }) : emp.taxaAdmPadrao;
 
   function enviar(e: FormEvent) {
     e.preventDefault();
     try {
+      if (temMesesPassados && emDia === 'escolha') throw new Error('Diga até que mês os aluguéis já estão acertados (ou escolha cobrar desde o primeiro).');
       const entrada: ContratoEntrada = {
         ...(c as Contrato),
         id: existente?.id,
         fim,
         primeiroVencimento: primeiro,
+        emDiaAte: temMesesPassados && emDia && emDia !== 'escolha' && emDia >= mesChave(primeiro) ? emDia : undefined,
         encargos: (c.encargos ?? []).filter((x) => x.descricao.trim() && x.valor),
       };
       const salvo = salvarContrato(entrada);
@@ -212,6 +221,19 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
                 }}
               />
             </Campo>
+            {temMesesPassados && (
+              <Campo rotulo="Aluguéis já acertados" dica="Antes de usar o Esquadro. Os meses acertados não entram como atraso nem repasse." className="inteiro">
+                <select value={emDia} onChange={(e) => setEmDia(e.target.value)}>
+                  {emDia === 'escolha' && <option value="escolha">Escolha: o contrato começou antes de hoje</option>}
+                  {mesesPassados.map((m) => (
+                    <option key={m} value={m}>
+                      Pagos até {mesLongo(m)}
+                    </option>
+                  ))}
+                  <option value="">Nenhum: cobrar desde o 1º aluguel ({mesLongo(mesChave(primeiro))})</option>
+                </select>
+              </Campo>
+            )}
           </div>
           <div style={{ marginTop: 16 }}>
             <span className="rotulo-campo">Cobrado junto todo mês (repassa sem taxa)</span>

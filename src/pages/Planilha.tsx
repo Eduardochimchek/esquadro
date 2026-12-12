@@ -19,7 +19,7 @@ const ORDEM = [
   ['Inquilinos', 'quem aluga. Nome, CPF, telefone e endereço anterior, cada coisa na sua coluna.'],
   ['Fiadores', 'só se houver fiador. Pode deixar a aba vazia.'],
   ['Contratos', 'liga imóvel e inquilino: início, prazo em meses, aluguel, dia do vencimento, índice de reajuste.'],
-  ['Pagamentos', 'opcional: os aluguéis que já foram pagos, para o sistema não cobrar de novo.'],
+  ['Pagamentos', 'opcional: os aluguéis que já foram pagos. Contrato antigo não precisa do histórico: na aba Contratos, "Aluguéis pagos até" diz o último mês já pago.'],
 ] as const;
 
 export function Planilha() {

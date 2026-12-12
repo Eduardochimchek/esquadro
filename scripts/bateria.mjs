@@ -249,8 +249,15 @@ try {
     await campo('Prazo em meses').fill('12');
     await campo('Aluguel').fill('1.500,00');
     await campo('Dia do vencimento').fill('10');
+    // começou antes de hoje: tem de dizer até quando os aluguéis já estão acertados
     await dialogo().locator('label.opcao', { hasText: /^Fiador$/ }).click();
     await campo('Fiador').selectOption(ids.fiador);
+    await enviar();
+    await pagina.waitForTimeout(250);
+    conferir((await banco()).contratos.length === 0, 'registrou o contrato antigo sem perguntar até quando está em dia');
+    conferir(/acertados/.test(await avisos()), 'não explicou o que falta');
+    conferir((await campo('Aluguéis já acertados').locator('option').count()) === 4, 'esperava 2 meses passados + "nenhum" + "escolha"');
+    await campo('Aluguéis já acertados').selectOption('');
     await enviar();
     await esperarBanco((db) => db.contratos.length === 1);
     const c = (await banco()).contratos[0];

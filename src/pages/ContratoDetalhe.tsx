@@ -294,6 +294,14 @@ export function ContratoDetalhe() {
                 </table>
               </div>
             )}
+            {c.emDiaAte && (
+              <p className="nota" style={{ marginTop: 12 }}>
+                Aluguéis até {mesLongo(c.emDiaAte)}: acertados antes do Esquadro (não entram como atraso nem repasse).{' '}
+                <button type="button" className="link" onClick={() => abrir({ tipo: 'contrato', id: c.id })}>
+                  Mudar
+                </button>
+              </p>
+            )}
           </section>
 
           <section className="ficha" id="documentos" aria-labelledby="t-docs">

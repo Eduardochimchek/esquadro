@@ -166,6 +166,7 @@
         { "chave": "aluguelAtual", "titulo": "Aluguel atual (R$)", "tipo": "dinheiro", "obrigatorio": true, "largura": 14, "dica": "O valor cobrado hoje" },
         { "chave": "aluguelInicial", "titulo": "Aluguel no início (R$)", "tipo": "dinheiro", "largura": 14, "dica": "Se já teve reajuste" },
         { "chave": "ultimoReajuste", "titulo": "Último reajuste (mês)", "tipo": "mes", "largura": 13, "dica": "mm/aaaa" },
+        { "chave": "emDiaAte", "titulo": "Aluguéis pagos até (mês)", "tipo": "mes", "largura": 14, "dica": "mm/aaaa, ou Nenhum para cobrar desde o 1º" },
         { "chave": "diaVencimento", "titulo": "Dia do vencimento", "tipo": "inteiro", "obrigatorio": true, "largura": 11, "dica": "1 a 31" },
         { "chave": "primeiroVencimento", "titulo": "Primeiro vencimento", "tipo": "data", "largura": 13, "dica": "Em branco: mês seguinte ao início" },
         { "chave": "indice", "titulo": "Índice de reajuste", "tipo": "lista", "lista": "indice", "largura": 14 },
