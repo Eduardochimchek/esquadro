@@ -13,6 +13,7 @@ import { Cabecalho, Carimbo, Dado, Menu, Vazio } from '../components/ui';
 import { Pasta } from '../components/Pasta';
 import { excluirPessoa } from '../data/actions';
 import { NIVEL_SITUACAO } from './Contratos';
+import { anoDoInforme } from '../data/informe';
 
 const ROTULO: Record<Papel, string> = { proprietario: 'Proprietário', inquilino: 'Inquilino', fiador: 'Fiador' };
 
@@ -76,6 +77,16 @@ export function PessoaDetalhe() {
                 { rotulo: 'Guardar documento na pasta', icone: 'enviar', acao: () => abrir({ tipo: 'documento', pessoaId: p.id, categoria: 'identidade' }) },
                 p.papeis.includes('inquilino') && { rotulo: 'Novo contrato com esta pessoa', icone: 'contrato', acao: () => abrir({ tipo: 'contrato', inquilinoId: p.id }) },
                 p.papeis.includes('proprietario') && { rotulo: 'Cadastrar imóvel dela', icone: 'imovel', acao: () => abrir({ tipo: 'imovel', proprietarioId: p.id }) },
+                p.papeis.includes('proprietario') && {
+                  rotulo: `Informe de rendimentos ${anoDoInforme(hj)}`,
+                  icone: 'imprimir',
+                  acao: () => navegar(`/informe/${p.id}/${anoDoInforme(hj)}`),
+                },
+                p.papeis.includes('inquilino') && {
+                  rotulo: `Informe de aluguéis pagos ${anoDoInforme(hj)}`,
+                  icone: 'imprimir',
+                  acao: () => navegar(`/informe/${p.id}/${anoDoInforme(hj)}?como=inquilino`),
+                },
                 { rotulo: 'Excluir cadastro', icone: 'lixeira', acao: excluir, perigo: true },
               ]}
             />

@@ -11,6 +11,7 @@ import { useAcoes } from '../components/Acoes';
 import { Icone } from '../components/Icone';
 import { Cabecalho, Campo, Vazio } from '../components/ui';
 import { copiarTexto } from '../lib/util';
+import { anoDoInforme } from '../data/informe';
 
 interface Pendente {
   chave: string;
@@ -95,6 +96,11 @@ export function Repasses() {
           ) : (
             'O que entrou dos inquilinos, menos a taxa de administração, vai para o dono do imóvel.'
           )
+        }
+        acoes={
+          <Link className="btn btn--secundario" to={`/informe/proprietarios/${anoDoInforme(hj)}`}>
+            <Icone nome="imprimir" /> Informes de rendimentos {anoDoInforme(hj)}
+          </Link>
         }
       />
 
@@ -185,6 +191,9 @@ export function Repasses() {
                 <div className="repasse-dono__acoes">
                   <Link className="btn btn--fantasma btn--p" to={`/demonstrativo/${donoId}/${ultimoMes}`}>
                     <Icone nome="imprimir" /> Demonstrativo
+                  </Link>
+                  <Link className="btn btn--fantasma btn--p" to={`/informe/${donoId}/${anoDoInforme(hj)}`}>
+                    Informe {anoDoInforme(hj)}
                   </Link>
                   <span className="espaco" />
                   {selecionados.length > 0 && selecionados.length < itens.length && (

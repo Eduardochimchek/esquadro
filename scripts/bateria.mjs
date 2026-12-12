@@ -400,6 +400,29 @@ try {
     await esperarBanco((db) => db.repasses.length === 0);
   });
 
+  await etapa('informe de rendimentos do ano (proprietária e inquilina)', async () => {
+    await pagina.goto(`${URL_BASE}#/pessoas/${ids.dono}`);
+    await pagina.getByRole('button', { name: 'Mais ações' }).click();
+    await pagina.getByRole('menuitem', { name: /Informe de rendimentos/ }).click();
+    await pagina.waitForURL(/#\/informe\//);
+    const db = await banco();
+    const ano = db.pagamentos[0].data.slice(0, 4);
+    const doAno = db.pagamentos.filter((p) => p.data.startsWith(ano)).reduce((t, p) => t + p.valor, 0);
+    const reais = (c) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(c / 100).replace(/\s/g, ' ');
+    const texto = async () => (await pagina.textContent('.impressao')).replace(/\s/g, ' ');
+    await pagina.goto(`${URL_BASE}#/informe/${ids.dono}/${ano}`);
+    await pagina.waitForSelector('.informe');
+    let t = await texto();
+    conferir(t.includes('Proprietária da Bateria') && t.includes('Inquilina da Bateria'), 'informe sem proprietária ou inquilina');
+    await pagina.goto(`${URL_BASE}#/informe/${ids.inquilina}/${ano}?como=inquilino`);
+    await pagina.waitForSelector('.informe');
+    t = await texto();
+    conferir(t.includes('Informe de aluguéis pagos') && t.includes(reais(doAno)), `total pago ${reais(doAno)} não aparece no informe da inquilina`);
+    await pagina.goto(`${URL_BASE}#/informe/proprietarios/${ano}`);
+    await pagina.waitForSelector('.informe');
+    return `total pago em ${ano}: ${reais(doAno)}`;
+  });
+
   await etapa('não deixa excluir quem tem contrato', async () => {
     await pagina.goto(`${URL_BASE}#/pessoas/${ids.inquilina}`);
     await pagina.getByRole('button', { name: 'Mais ações' }).click();
@@ -507,7 +530,7 @@ try {
   });
 
   await etapa('todas as telas abrem sem erro', async () => {
-    const rotas = ['/', '/alugueis', '/contratos', '/contratos?aba=encerrados', '/imoveis', '/imoveis?v=quadro', '/pessoas', '/pessoas?p=proprietario', '/pessoas?p=fiador', '/repasses', '/planilha', '/ajustes', `/pessoas/${ids.dono}`, `/imoveis/${ids.imovel}`, `/contratos/${ids.contrato}`, `/demonstrativo/${ids.dono}/${MES_ATUAL}`];
+    const rotas = ['/', '/alugueis', '/contratos', '/contratos?aba=encerrados', '/imoveis', '/imoveis?v=quadro', '/pessoas', '/pessoas?p=proprietario', '/pessoas?p=fiador', '/repasses', '/planilha', '/ajustes', `/pessoas/${ids.dono}`, `/imoveis/${ids.imovel}`, `/contratos/${ids.contrato}`, `/demonstrativo/${ids.dono}/${MES_ATUAL}`, `/informe/${ids.dono}/${MES_ATUAL.slice(0, 4)}`, `/informe/proprietarios/${MES_ATUAL.slice(0, 4)}`];
     const antes = errosNavegador.length;
     for (const r of rotas) {
       await pagina.goto(`${URL_BASE}#${r}`);

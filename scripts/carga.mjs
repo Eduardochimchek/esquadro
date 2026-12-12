@@ -72,7 +72,7 @@ try {
   }
 
   const c = db.contratos[0];
-  const rotas = ['/', '/alugueis', '/contratos', '/imoveis', '/imoveis?v=quadro', '/pessoas', '/repasses', '/planilha', `/contratos/${c.id}`, `/imoveis/${c.imovelId}`, `/pessoas/${c.inquilinoId}`];
+  const rotas = ['/', '/alugueis', '/contratos', '/imoveis', '/imoveis?v=quadro', '/pessoas', '/repasses', '/planilha', `/contratos/${c.id}`, `/imoveis/${c.imovelId}`, `/pessoas/${c.inquilinoId}`, `/informe/proprietarios/${new Date().getMonth() < 5 ? new Date().getFullYear() - 1 : new Date().getFullYear()}`];
 
   async function medir(p, nome, limite) {
     const tempos = [];
@@ -82,7 +82,7 @@ try {
       await p.waitForSelector('main');
       const t = Date.now();
       await p.goto(`${URL_BASE}#${r}`);
-      await p.waitForSelector('main h1');
+      await p.waitForSelector('main h1, .recibo h1');
       await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
       tempos.push([r, Date.now() - t]);
     }

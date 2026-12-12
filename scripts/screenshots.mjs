@@ -33,6 +33,7 @@ const telas = [
   { nome: 'ajustes', rota: '#/ajustes' },
   { nome: 'recibo', rota: null },
   { nome: 'demonstrativo', rota: null },
+  { nome: 'informe', rota: null },
 ];
 
 const problemas = [];
@@ -150,6 +151,10 @@ try {
           const d = new Date();
           const mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
           rota = `#/demonstrativo/ex-p1/${mes}`;
+        }
+        if (t.nome === 'informe') {
+          const d = new Date();
+          rota = `#/informe/ex-p1/${d.getMonth() < 5 ? d.getFullYear() - 1 : d.getFullYear()}`;
         }
         await pagina.goto(URL_BASE + rota);
         await pagina.waitForTimeout(350);

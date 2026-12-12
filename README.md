@@ -16,6 +16,7 @@ Feito para o Reginaldo administrar os imóveis de um cliente. Projeto separado d
 - **Imóveis**: cadastro completo, carrossel de fotos (a primeira é a capa) e documentos do imóvel (matrícula, IPTU).
 - **Pessoas**: proprietários, inquilinos e fiadores. Cada inquilino tem **a sua pasta** com os documentos digitalizados (PDF ou foto tirada pelo celular), junto com os documentos dos contratos dele.
 - **Repasses**: o que entrou menos a taxa de administração, por proprietário, e o demonstrativo mensal para imprimir.
+- **Informe de rendimentos** do ano para o imposto de renda: o do proprietário (aluguel, taxa, condomínio e IPTU, mês a mês) e o do inquilino (aluguel pago, com o CPF do locador). Dá para imprimir o de todos os proprietários de uma vez.
 - **Planilha**: modelo em Excel para preencher antes do sistema, importação que confere linha por linha e exportação no mesmo formato (dá para ir e voltar sem duplicar).
 - **Ajustes**: nome e logo do escritório (sem logo, fica o nome), padrões de multa, juros e taxa, tema claro/escuro, cópia de segurança completa (cadastro e arquivos num arquivo só).
 
@@ -31,6 +32,8 @@ Feito para o Reginaldo administrar os imóveis de um cliente. Projeto separado d
 | **Quadro de chaves**: uma etiqueta por imóvel | **Planilha**: modelo, importação e exportação |
 | ![Repasses](docs/screenshots/repasses-desktop-tela.png) | ![Recibo](docs/screenshots/recibo-desktop-tela.png) |
 | **Repasses** aos proprietários | **Recibo** para imprimir ou salvar em PDF |
+| ![Informe de rendimentos](docs/screenshots/informe-desktop-tela.png) | ![Demonstrativo do proprietário](docs/screenshots/demonstrativo-desktop-tela.png) |
+| **Informe de rendimentos** do ano | **Demonstrativo** mensal do proprietário |
 
 No celular (390 px) e no tema escuro:
 

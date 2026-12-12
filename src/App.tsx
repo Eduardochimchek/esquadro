@@ -19,6 +19,7 @@ import { Ajustes } from './pages/Ajustes';
 import { BoasVindas } from './pages/BoasVindas';
 import { Recibo } from './pages/Recibo';
 import { Demonstrativo } from './pages/Demonstrativo';
+import { Informe } from './pages/Informe';
 
 function NaoEncontrado() {
   return (
@@ -42,6 +43,7 @@ function Rotas() {
       <Routes>
         <Route path="/recibo/:contratoId/:ref" element={<Recibo />} />
         <Route path="/demonstrativo/:proprietarioId/:mes" element={<Demonstrativo />} />
+        <Route path="/informe/:pessoaId/:ano" element={<Informe />} />
         <Route element={<Shell />}>
           <Route index element={<Inicio />} />
           <Route path="alugueis" element={<Alugueis />} />

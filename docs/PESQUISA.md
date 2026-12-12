@@ -40,7 +40,7 @@ Consultados: [Superlógica](https://www.superlogica.com/imobiliarias/), [Jetimob
 
 ## Prioridades sugeridas para o Esquadro (sem servidor)
 
-1. **Informe de rendimentos anual** por proprietário (e por inquilino): aluguel mês a mês, taxa, IPTU e condomínio, IR retido. Baixa complexidade, os dados já existem. Uso: fevereiro e março.
+1. **Informe de rendimentos anual** por proprietário (e por inquilino): aluguel mês a mês, taxa, IPTU e condomínio, IR retido. Baixa complexidade, os dados já existem. Uso: fevereiro e março. **Feito em dez/2026** (falta o IR retido, que depende de guardar o valor por mês).
 2. **DIMOB:** exportar o arquivo para o programa da Receita. Exige cadastrar desde já: número e data do contrato, tipo e município do imóvel, IR retido, coproprietários com percentual.
 3. **IPTU, condomínio e despesas do imóvel** (quem paga, parcelas, desconto no repasse).
 4. **Régua de cobrança** local (quem cobrar hoje, aviso ao fiador, acordo) e **PIX copia e cola** no recibo e na mensagem.

@@ -134,6 +134,90 @@
   font-size: 13.5px;
 }
 
+/* informe de rendimentos anual */
+.informe + .informe {
+  margin-top: 24px;
+}
+.informe__resumo {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 20px 0 0;
+  border-top: 2px solid #1f2a2e;
+  border-bottom: 1px solid #dfe4df;
+}
+.informe__resumo--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.informe__resumo > div {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 12px 0;
+  min-width: 0;
+}
+.informe__resumo > div + div {
+  border-left: 1px solid #dfe4df;
+  padding-left: 14px;
+}
+.informe__resumo dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5a6866;
+}
+.informe__resumo dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 84%;
+}
+.informe__resumo span {
+  font-size: 12px;
+  color: #5a6866;
+}
+.informe__bloco {
+  margin-top: 28px;
+  break-inside: avoid;
+}
+.informe__bloco h2 {
+  font-size: 17px;
+  font-stretch: 84%;
+}
+.informe__quem {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: #5a6866;
+}
+.informe__tabela {
+  margin-top: 6px;
+  table-layout: fixed;
+  font-size: 13.5px;
+}
+.informe__tabela caption {
+  caption-side: top;
+  text-align: right;
+  font-size: 12px;
+  color: #5a6866;
+}
+.informe__tabela thead th,
+.informe__tabela thead th.num {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.informe__tabela thead th:first-child {
+  width: 20%;
+}
+.informe__tabela tbody th {
+  font-weight: 400;
+}
+.informe__notas {
+  margin-top: 26px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 @media (max-width: 640px) {
   .recibo {
     padding: 24px 18px;
@@ -145,6 +229,26 @@
   .demonstrativo__tabela {
     display: block;
     overflow-x: auto;
+  }
+  .informe__tabela {
+    font-size: 12.5px;
+  }
+  .informe__tabela .num {
+    padding-left: 6px;
+  }
+  .informe__tabela thead th:first-child {
+    width: 23%;
+  }
+  .informe__resumo,
+  .informe__resumo--3 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .informe__resumo > div:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+  }
+  .informe__resumo > div:nth-child(n + 3) {
+    border-top: 1px solid #dfe4df;
   }
 }
 
@@ -167,5 +271,9 @@
     border: none;
     padding: 0;
     max-width: none;
+  }
+  .informe + .informe {
+    break-before: page;
+    margin-top: 0;
   }
 }

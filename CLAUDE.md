@@ -48,6 +48,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - Reajuste anual no aniversário do contrato; `reajusteBase` guarda o último reajuste feito antes de o contrato entrar no sistema.
 - **Taxa de administração** (regra provisória, confirmar com o Reginaldo): incide sobre aluguel + multa + juros recebidos; condomínio, IPTU e cobranças avulsas positivas passam inteiros ao proprietário.
 - Um imóvel não pode ter dois contratos ativos ao mesmo tempo (`validarContrato`).
+- **Informe de rendimentos** (`data/informe.ts`, tela `/informe/:pessoaId/:ano`, `?como=inquilino` para o do inquilino, `/informe/proprietarios/:ano` para todos): regime de caixa (cada valor no mês em que o inquilino pagou). Cada parcela é dividida como no repasse (aluguel com multa e juros, encargos que passam direto, taxa) e espalhada pelos pagamentos dela na proporção do valor, com arredondamento acumulado. Até maio abre o ano anterior (`anoDoInforme`). IR retido de inquilino PJ ainda não é guardado; o informe avisa.
 - Toda escrita passa por `src/data/actions.ts` (valida, grava com `atualizar()`, registra atividade). Componentes não alteram o banco.
 - Leituras derivadas em `src/data/selectors.ts`, puras. O índice dos seletores é guardado por **identidade** do objeto do banco (WeakMap): nunca mute o banco no lugar.
 - Mudou o formato do banco? Incremente `VERSAO_BANCO` e trate em `normalizar()`.
@@ -91,6 +92,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 | `src/data/actions.ts` | Escritas (casos de uso) e trilha de atividade |
 | `src/data/selectors.ts` | Parcelas, status, situação de contrato e imóvel, reajuste, repasse, resumo do mês, alertas |
 | `src/data/backup.ts` | Cópia de segurança com arquivos |
+| `src/data/informe.ts` | Informe de rendimentos anual (proprietário e inquilino) |
 | `src/data/exemplo.ts` | Dados de exemplo |
 | `src/planilha/` | Modelo, importação e exportação da planilha |
 | `src/services/indices.ts` | IGP-M, IPCA, INPC acumulados em 12 meses (Banco Central, SGS) |
@@ -99,7 +101,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 | `src/components/Galeria.tsx` | Carrossel de fotos do imóvel |
 | `src/components/Pasta.tsx` | Pasta de documentos (inquilino, contrato, imóvel) |
 | `src/components/Acoes.tsx` | Central de diálogos (`abrir({ tipo })`) e `confirmar()` |
-| `src/pages/` | Uma tela por rota; `Recibo` e `Demonstrativo` são para imprimir |
+| `src/pages/` | Uma tela por rota; `Recibo`, `Demonstrativo` e `Informe` são para imprimir |
 
 ## Pendências a confirmar com o Reginaldo
 
@@ -107,4 +109,5 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 2. Cores e nome do produto (hoje "Esquadro", verde-veneziana e papel-manilha).
 3. Se quer boleto/PIX gerado pelo sistema, régua de cobrança e um servidor (para usar em mais de um computador).
 4. Regra do "Aluguéis pagos até" quando a planilha vem sem a coluna e sem pagamentos (hoje: considera pago até o mês passado e avisa). A alternativa seria cobrar tudo desde o início.
-5. Prioridades da pesquisa de mercado (`docs/PESQUISA.md`): informe de rendimentos, DIMOB, IPTU/condomínio, vistoria.
+5. Prioridades da pesquisa de mercado (`docs/PESQUISA.md`): DIMOB, IPTU/condomínio, vistoria (o informe de rendimentos já foi feito).
+6. Informe de rendimentos: conferir com o contador dele se o formato serve (aluguel com multa e juros, taxa, condomínio e IPTU à parte, regime de caixa).
