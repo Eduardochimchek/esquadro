@@ -4,21 +4,13 @@ import { Campo, CampoDinheiro } from '../ui';
 import { useAvisos } from '../Avisos';
 import { useDb } from '../../data/store';
 import { encerrarContrato, lancarAvulso, renovarContrato } from '../../data/actions';
-import { aluguelVigente, fimDoPrazo, pessoa } from '../../data/selectors';
+import { aluguelVigente, fimDoPrazo, multaProporcional, pessoa } from '../../data/selectors';
 import type { Id } from '../../data/types';
 import { addMeses, dataBR, diffDias, hoje, mesChave } from '../../lib/dates';
 import { moeda } from '../../lib/format';
 import { parseInteiro } from '../../lib/numeros';
 
 const MOTIVOS = ['Fim do prazo', 'Inquilino pediu para sair', 'Proprietário pediu o imóvel', 'Falta de pagamento', 'Venda do imóvel', 'Outro'];
-
-/** Multa por saída antecipada, proporcional ao tempo que falta (art. 4º da Lei 8.245/91). */
-export function multaProporcional(aluguel: number, multaAlugueis: number, inicio: string, fim: string, saida: string): number {
-  if (saida >= fim) return 0;
-  const total = Math.max(1, diffDias(fim, inicio));
-  const falta = Math.max(0, diffDias(fim, saida));
-  return Math.round((aluguel * multaAlugueis * falta) / total);
-}
 
 export function EncerrarForm({ contratoId, aoFechar }: { contratoId: Id; aoFechar: () => void }) {
   const db = useDb();

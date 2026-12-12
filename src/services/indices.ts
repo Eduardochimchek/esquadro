@@ -18,13 +18,22 @@ export interface Acumulado {
   texto: string;
 }
 
+/**
+ * Consulta por período: 18 meses antes do aniversário até ele. O SGS recusa (erro 400) pedir
+ * mais de 20 valores com /ultimos/N, e o período também serve para aniversário antigo.
+ */
+export function urlDoIndice(serie: number, aniversario: Mes): string {
+  const br = (m: Mes) => `01/${m.slice(5, 7)}/${m.slice(0, 4)}`;
+  return `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${serie}/dados?formato=json&dataInicial=${br(addMesesChave(aniversario, -18))}&dataFinal=${br(aniversario)}`;
+}
+
 /** Acumulado em 12 meses até o mês anterior a `aniversario` (ou o último divulgado antes dele). */
 export async function acumulado12Meses(indice: string, aniversario: Mes, signal?: AbortSignal): Promise<Acumulado> {
   const serie = SERIES[indice];
   if (!serie) throw new Error(`O ${indice} não tem consulta automática. Digite o percentual.`);
   let r: Response;
   try {
-    r = await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${serie}/dados/ultimos/30?formato=json`, { signal });
+    r = await fetch(urlDoIndice(serie, aniversario), { signal });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     throw new Error('Sem conexão com o Banco Central. Digite o percentual do índice.');

@@ -333,6 +333,14 @@ export function repasseDaParcela(db: Database, c: Contrato, p: Parcela): Repasse
   return { recebido: p.recebido, repasseDireto, taxa, taxaPct, aRepassar, repassado, pendente: Math.max(0, aRepassar - repassado), repasses };
 }
 
+/** Multa por saída antecipada, proporcional ao tempo que falta (art. 4º da Lei 8.245/91). */
+export function multaProporcional(aluguel: Centavos, multaAlugueis: number, inicio: ISODate, fim: ISODate, saida: ISODate): Centavos {
+  if (saida >= fim) return 0;
+  const total = Math.max(1, diffDias(fim, inicio));
+  const falta = Math.max(0, diffDias(fim, saida));
+  return Math.round((aluguel * multaAlugueis * falta) / total);
+}
+
 // ---------- imóvel ----------
 
 export type SituacaoImovel = 'alugado' | 'livre' | 'indisponivel';

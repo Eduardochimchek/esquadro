@@ -12,7 +12,7 @@ import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDi
 import { parsePct } from '../lib/numeros';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
-import { fimDoPrazo, primeiroVencimentoPadrao, reajusteDaVez, vencimentoDaParcela } from '../data/selectors';
+import { codigoSugerido, fimDoPrazo, primeiroVencimentoPadrao, reajusteDaVez, vencimentoDaParcela } from '../data/selectors';
 import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
 import { INDICES } from '../data/types';
 import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
@@ -87,7 +87,8 @@ export function lerPlanilha(abas: AbaLida[]): Leitura {
       const chave = titulos.get(normalizarTitulo(textoDe(c)));
       if (chave) mapa.set(i, chave);
     });
-    const essenciais = modelo.colunas.filter((c) => c.obrigatorio && c.tipo !== 'codigo').map((c) => c.chave);
+    // colunas que o modelo já traz preenchidas (código e fórmulas automáticas) não contam como "linha usada"
+    const jaVemPreenchida = new Set(modelo.colunas.filter((c) => c.tipo === 'codigo' || c.tipo === 'auto').map((c) => c.chave));
     const linhas: LinhaPlanilha[] = [];
     for (let i = melhor + 1; i < aba.linhas.length; i++) {
       const bruta = aba.linhas[i] ?? [];
@@ -100,9 +101,8 @@ export function lerPlanilha(abas: AbaLida[]): Leitura {
       if (primeira === 'dica' || primeira === 'exemplo' || primeira.startsWith('como preencher')) continue;
       if (normalizarTitulo(textoDe(valores.codigo ?? null)) === 'exemplo') continue;
       // linha vazia ou só com o código pré-preenchido
-      const preenchidas = Object.keys(valores).filter((k) => k !== 'codigo' && !k.endsWith('Nome'));
-      if (!preenchidas.length) continue;
-      if (essenciais.length && !essenciais.some((k) => valores[k] != null)) continue;
+      // (linha começada e não terminada segue adiante e vira erro "falta preencher")
+      if (!Object.keys(valores).some((k) => !jaVemPreenchida.has(k))) continue;
       linhas.push({ linha: i + 1, valores });
     }
     leitura.abas[modelo.chave] = linhas;
@@ -218,14 +218,16 @@ function converterLinha(aba: AbaModelo, l: LinhaPlanilha, erros: Problema[]): Co
   let ok = true;
   for (const col of aba.colunas) {
     const v = l.valores[col.chave];
+    let convertida = true;
     try {
       r[col.chave] = converterCelula(col, v ?? null);
     } catch (e) {
       if (!(e instanceof ErroCelula)) throw e;
       erros.push({ aba: aba.nome, linha: l.linha, texto: `${col.titulo}: ${e.message}` });
       ok = false;
+      convertida = false;
     }
-    if (col.obrigatorio && (r[col.chave] == null || r[col.chave] === '') && ok) {
+    if (col.obrigatorio && convertida && (r[col.chave] == null || r[col.chave] === '')) {
       erros.push({ aba: aba.nome, linha: l.linha, texto: `falta preencher "${col.titulo}"` });
       ok = false;
     }
@@ -324,8 +326,32 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
 
   const abaDe = (k: ChaveAba) => MODELO.abas.find((a) => a.chave === k)!;
 
+  // Códigos que aparecem em cada aba (para não dar a um cadastro novo um código que a planilha ainda vai usar)
+  // e os das linhas que ficaram de fora (quem aponta para elas não pode cair num cadastro antigo de mesmo código).
+  const naPlanilha = {} as Record<ChaveAba, Set<string>>;
+  const deFora = {} as Record<ChaveAba, Set<string>>;
+  for (const a of MODELO.abas) {
+    naPlanilha[a.chave] = new Set((leitura.abas[a.chave] ?? []).map((l) => textoDe(l.valores.codigo ?? null).toUpperCase()).filter(Boolean));
+    deFora[a.chave] = new Set();
+  }
+  /** Código livre: nem no sistema nem na planilha. */
+  const codigoLivre = (lista: { codigo?: string }[], prefixo: string, chave: ChaveAba): string => {
+    const usados = [...lista, ...[...naPlanilha[chave]].map((codigo) => ({ codigo }))];
+    return codigoSugerido(usados, prefixo);
+  };
+  /** Referência a uma linha que ficou de fora por erro: explica em vez de procurar no sistema. */
+  const refDeFora = (chave: ChaveAba, ref: string): string | undefined => {
+    const t = ref.trim().toUpperCase();
+    return deFora[chave].has(t) && !codigos[chave].has(t) ? `${t} ficou de fora (tem erro na aba ${abaDe(chave).nome}); corrija lá e importe de novo` : undefined;
+  };
+  const ficouDeFora = (chave: ChaveAba, l: LinhaPlanilha) => {
+    const c = textoDe(l.valores.codigo ?? null).toUpperCase();
+    if (c) deFora[chave].add(c);
+  };
+
   // ---- pessoas (proprietários, inquilinos, fiadores) ----
   const papelDaAba: Partial<Record<ChaveAba, Papel>> = { proprietarios: 'proprietario', inquilinos: 'inquilino', fiadores: 'fiador' };
+  const PREFIXO_DA_ABA = { proprietarios: 'PRO', inquilinos: 'INQ', fiadores: 'FIA' } as const;
   for (const chave of ['proprietarios', 'inquilinos', 'fiadores'] as const) {
     const aba = abaDe(chave);
     const linhas = leitura.abas[chave] ?? [];
@@ -336,6 +362,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const v = converterLinha(aba, l, erros);
       if (!v) {
         r.ignorados++;
+        ficouDeFora(chave, l);
         continue;
       }
       const codigo = s(v.codigo)!;
@@ -387,10 +414,21 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
             ? { banco: s(v.banco), agencia: s(v.agencia), conta: s(v.conta), tipoConta: s(v.tipoConta), pix: s(v.pix) }
             : undefined,
       };
-      // casa com quem já existe: mesmo CPF/CNPJ, ou mesmo código com o mesmo papel
-      const idx = pessoas.findIndex(
-        (p) => (documento && p.documento === documento) || (p.codigo?.toUpperCase() === codigo && p.papeis.includes(papel)),
-      );
+      // casa com quem já existe: mesmo CPF/CNPJ; ou mesmo código com o mesmo papel, desde que seja a mesma
+      // pessoa (o cadastro pela tela também numera PRO-001, INQ-001...: código igual não basta)
+      let idx = documento ? pessoas.findIndex((p) => p.documento === documento) : -1;
+      if (idx < 0) {
+        const porCodigo = pessoas.findIndex((p) => p.codigo?.toUpperCase() === codigo && p.papeis.includes(papel));
+        if (porCodigo >= 0) {
+          const outro = pessoas[porCodigo];
+          const mesma = documento && outro.documento ? false : normalizarTitulo(outro.nome) === normalizarTitulo(s(v.nome) ?? '');
+          if (mesma) idx = porCodigo;
+          else {
+            dados.codigo = codigoLivre(pessoas, PREFIXO_DA_ABA[chave], chave);
+            avisos.push({ aba: aba.nome, linha: l.linha, texto: `o código ${codigo} já é de ${outro.nome} no sistema; ${dados.nome} entrou como ${dados.codigo}` });
+          }
+        }
+      }
       if (idx >= 0) {
         const antigo = pessoas[idx];
         const novo = mesclar(antigo, { ...dados, codigo: antigo.codigo ?? codigo });
@@ -412,6 +450,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
   /** Acha a pessoa pelo código da aba, CPF/CNPJ ou nome exato. */
   const acharPessoa = (chave: ChaveAba, papel: Papel, ref: string): Id | undefined => {
     const t = ref.trim().toUpperCase();
+    if (refDeFora(chave, t)) return undefined;
     const porCodigo = codigos[chave].get(t) ?? pessoas.find((p) => p.codigo?.toUpperCase() === t && p.papeis.includes(papel))?.id;
     if (porCodigo) return porCodigo;
     const doc = normalizarDocumento(ref);
@@ -432,6 +471,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const v = converterLinha(aba, l, erros);
       if (!v) {
         r.ignorados++;
+        ficouDeFora('imoveis', l);
         continue;
       }
       const codigo = s(v.codigo)!;
@@ -443,8 +483,9 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       vistos.add(codigo);
       const proprietarioId = acharPessoa('proprietarios', 'proprietario', s(v.proprietario)!);
       if (!proprietarioId) {
-        erros.push({ aba: aba.nome, linha: l.linha, texto: `proprietário "${v.proprietario}" não está na aba Proprietários` });
+        erros.push({ aba: aba.nome, linha: l.linha, texto: refDeFora('proprietarios', s(v.proprietario)!) ?? `proprietário "${v.proprietario}" não está na aba Proprietários` });
         r.ignorados++;
+        ficouDeFora('imoveis', l);
         continue;
       }
       const situacao = s(v.situacao);
@@ -471,7 +512,18 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         descricao: s(v.descricao),
         obs: s(v.obs),
       };
-      const idx = imoveis.findIndex((i) => i.codigo?.toUpperCase() === codigo);
+      let idx = imoveis.findIndex((i) => i.codigo?.toUpperCase() === codigo);
+      if (idx >= 0) {
+        // mesmo código, mas outro imóvel (nome e endereço diferentes): é cadastro novo
+        const outro = imoveis[idx];
+        const end = (e?: { logradouro?: string; numero?: string }) => normalizarTitulo(`${e?.logradouro ?? ''} ${e?.numero ?? ''}`);
+        const mesmo = normalizarTitulo(outro.apelido) === normalizarTitulo(dados.apelido ?? '') || (!!end(outro.endereco).trim() && end(outro.endereco) === end(dados.endereco));
+        if (!mesmo) {
+          dados.codigo = codigoLivre(imoveis, 'IMO', 'imoveis');
+          avisos.push({ aba: aba.nome, linha: l.linha, texto: `o código ${codigo} já é de ${outro.apelido} no sistema; ${dados.apelido} entrou como ${dados.codigo}` });
+          idx = -1;
+        }
+      }
       if (idx >= 0) {
         const novo = mesclar(imoveis[idx], dados);
         if (!situacao || situacao === 'Disponível') novo.indisponivel = undefined;
@@ -500,12 +552,14 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const v = converterLinha(aba, l, erros);
       if (!v) {
         r.ignorados++;
+        ficouDeFora('contratos', l);
         continue;
       }
-      const codigo = s(v.codigo)!;
+      let codigo = s(v.codigo)!;
       const falha = (texto: string) => {
         erros.push({ aba: aba.nome, linha: l.linha, texto });
         r.ignorados++;
+        ficouDeFora('contratos', l);
       };
       if (vistos.has(codigo)) {
         falha(`código ${codigo} repetido na aba`);
@@ -514,13 +568,13 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       vistos.add(codigo);
       const refImovel = s(v.imovel)!.toUpperCase();
       const imovelId = codigos.imoveis.get(refImovel) ?? imoveis.find((i) => i.codigo?.toUpperCase() === refImovel)?.id;
-      if (!imovelId) {
-        falha(`imóvel "${v.imovel}" não está na aba Imóveis`);
+      if (!imovelId || refDeFora('imoveis', refImovel)) {
+        falha(refDeFora('imoveis', refImovel) ?? `imóvel "${v.imovel}" não está na aba Imóveis`);
         continue;
       }
       const inquilinoId = acharPessoa('inquilinos', 'inquilino', s(v.inquilino)!);
       if (!inquilinoId) {
-        falha(`inquilino "${v.inquilino}" não está na aba Inquilinos`);
+        falha(refDeFora('inquilinos', s(v.inquilino)!) ?? `inquilino "${v.inquilino}" não está na aba Inquilinos`);
         continue;
       }
       const fiadorIds: Id[] = [];
@@ -531,7 +585,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         else fiadorRuim = parte;
       }
       if (fiadorRuim) {
-        falha(`fiador "${fiadorRuim}" não está na aba Fiadores`);
+        falha(refDeFora('fiadores', fiadorRuim) ?? `fiador "${fiadorRuim}" não está na aba Fiadores`);
         continue;
       }
       const inicio = s(v.inicio)!;
@@ -574,7 +628,15 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       if (n(v.condominio)) encargos.push({ id: uid('e'), descricao: 'Condomínio', valor: n(v.condominio)! });
       if (n(v.iptu)) encargos.push({ id: uid('e'), descricao: 'IPTU', valor: n(v.iptu)! });
 
-      const idx = contratos.findIndex((c) => c.codigo?.toUpperCase() === codigo);
+      let idx = contratos.findIndex((c) => c.codigo?.toUpperCase() === codigo);
+      // mesmo código, mas outro imóvel ou outro inquilino: é contrato novo (a tela também numera CON-001...)
+      if (idx >= 0 && (contratos[idx].imovelId !== imovelId || contratos[idx].inquilinoId !== inquilinoId)) {
+        const novoCodigo = codigoLivre(contratos, 'CON', 'contratos');
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `o código ${codigo} já é de outro contrato no sistema; este entrou como ${novoCodigo}` });
+        idx = -1;
+        codigo = novoCodigo;
+      }
+      const codigoNaPlanilha = s(v.codigo)!;
       const antigo = idx >= 0 ? contratos[idx] : undefined;
       const primeiroVencimento = s(v.primeiroVencimento) ?? antigo?.primeiroVencimento ?? primeiroVencimentoPadrao(inicio, dia);
       const base: Contrato = {
@@ -640,7 +702,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         contratos.push(base);
         r.novos++;
       }
-      codigos.contratos.set(codigo, base.id);
+      codigos.contratos.set(codigoNaPlanilha, base.id);
       // papéis de quem entrou no contrato
       pessoas.forEach((p, i) => {
         if (p.id === inquilinoId && !p.papeis.includes('inquilino')) pessoas[i] = { ...p, papeis: [...p.papeis, 'inquilino'] };
@@ -661,9 +723,9 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         continue;
       }
       const ref = s(v.contrato)!.toUpperCase();
-      const contratoId = codigos.contratos.get(ref) ?? contratos.find((c) => c.codigo?.toUpperCase() === ref)?.id;
+      const contratoId = refDeFora('contratos', ref) ? undefined : codigos.contratos.get(ref) || contratos.find((c) => c.codigo?.toUpperCase() === ref)?.id;
       if (!contratoId) {
-        erros.push({ aba: aba.nome, linha: l.linha, texto: `contrato "${v.contrato}" não está na aba Contratos` });
+        erros.push({ aba: aba.nome, linha: l.linha, texto: refDeFora('contratos', ref) ?? `contrato "${v.contrato}" não está na aba Contratos` });
         r.ignorados++;
         continue;
       }

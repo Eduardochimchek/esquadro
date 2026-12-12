@@ -38,6 +38,12 @@ const limparTexto = (s?: string) => {
 
 export function salvarEmpresa(dados: Partial<Empresa>): void {
   if (dados.nome != null && !dados.nome.trim()) throw new Error('Informe o nome da imobiliária (ou o seu, se trabalha sozinho).');
+  // a tela manda o CNPJ/CPF como digitado (com pontos): guarda normalizado, igual ao das pessoas
+  if ('documento' in dados) {
+    const documento = dados.documento ? normalizarDocumento(dados.documento) : undefined;
+    if (documento && !documentoValido(documento)) throw new Error('CNPJ ou CPF do escritório com dígito verificador errado. Confira os números.');
+    dados = { ...dados, documento };
+  }
   atualizar((db) => registrar({ ...db, configurado: true, empresa: { ...db.empresa, ...dados } }, 'Dados do escritório atualizados', 'sistema', '/ajustes'));
 }
 

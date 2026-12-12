@@ -670,6 +670,21 @@ dialog.modal .camada__estrutura {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }
+/* Com diálogo aberto o aviso vai para o alto: embaixo ele cobria o botão de salvar do rodapé
+   (e o clique podia cair no "Refazer" do aviso anterior). */
+dialog .avisos {
+  top: calc(16px + env(safe-area-inset-top));
+  bottom: auto;
+}
+dialog .aviso {
+  animation-name: aviso-desce;
+}
+@keyframes aviso-desce {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
 
 /* ---------- menu suspenso ---------- */
 .menu {
