@@ -99,7 +99,11 @@ export function isoParaSerial(iso: string): number {
   return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(1899, 11, 30)) / 86_400_000);
 }
 
-const decodificar = (b?: Uint8Array) => (b ? new TextDecoder().decode(b) : '');
+/**
+ * XML de dentro do .xlsx sem prefixo de namespace: planilhas geradas por outros sistemas
+ * (.NET, alguns ERPs) escrevem <x:row><x:c>; Excel, Google e LibreOffice escrevem <row><c>.
+ */
+const decodificar = (b?: Uint8Array) => (b ? new TextDecoder().decode(b).replace(/<(\/?)[A-Za-z_][\w.-]*:(?=[A-Za-z_])/g, '<$1') : '');
 
 function caminhoNoZip(alvo: string): string {
   if (alvo.startsWith('/')) return alvo.slice(1);
@@ -146,53 +150,62 @@ export async function lerXlsx(buffer: ArrayBuffer | Uint8Array): Promise<AbaLida
   const abas: AbaLida[] = [];
   for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
     const a = atributos(m[0]);
-    const alvo = rels.get(a['r:id'] ?? '') ?? '';
-    const xml = decodificar(zip.get(alvo));
+    // o id da relação costuma vir como r:id, mas o prefixo é livre
+    const relId = a['r:id'] ?? Object.entries(a).find(([k]) => /:id$/.test(k))?.[1] ?? '';
+    const xml = decodificar(zip.get(rels.get(relId) ?? ''));
     const linhas: Celula[][] = [];
-    for (const c of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const at = atributos(c[1]);
-      const ref = at.r?.match(/^([A-Z]+)(\d+)$/i);
-      if (!ref) continue;
-      const col = colunaParaIndice(ref[1]);
-      const lin = Number(ref[2]) - 1;
-      const corpo = c[2] ?? '';
-      const v = corpo.match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1];
-      let valor: Celula = null;
-      switch (at.t) {
-        case 's':
-          valor = v != null ? (compartilhados[Number(v)] ?? '') : null;
-          break;
-        case 'inlineStr':
-          valor = textoRico(corpo.match(/<is\b[^>]*>([\s\S]*?)<\/is>/)?.[1] ?? '');
-          break;
-        case 'str':
-          valor = v != null ? decodificarXml(v) : null;
-          break;
-        case 'b':
-          valor = v === '1';
-          break;
-        case 'e':
-          valor = null; // #N/D, #REF!: célula com erro conta como vazia
-          break;
-        default: {
-          if (v == null || v === '') break;
-          const n = Number(v);
-          if (!Number.isFinite(n)) {
-            valor = decodificarXml(v);
+    // a posição (r="B7") é opcional no formato: sem ela, conta linha a linha e célula a célula
+    let linAnterior = -1;
+    for (const row of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      const rLinha = Number(atributos(row[1]).r);
+      const linDaRow = Number.isInteger(rLinha) && rLinha > 0 ? rLinha - 1 : linAnterior + 1;
+      linAnterior = linDaRow;
+      let colAnterior = -1;
+      for (const c of (row[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const at = atributos(c[1]);
+        const ref = at.r?.match(/^([A-Z]+)(\d+)$/i);
+        const col = ref ? colunaParaIndice(ref[1]) : colAnterior + 1;
+        const lin = ref ? Number(ref[2]) - 1 : linDaRow;
+        colAnterior = col;
+        const corpo = c[2] ?? '';
+        const v = corpo.match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1];
+        let valor: Celula = null;
+        switch (at.t) {
+          case 's':
+            valor = v != null ? (compartilhados[Number(v)] ?? '') : null;
             break;
+          case 'inlineStr':
+            valor = textoRico(corpo.match(/<is\b[^>]*>([\s\S]*?)<\/is>/)?.[1] ?? '');
+            break;
+          case 'str':
+            valor = v != null ? decodificarXml(v) : null;
+            break;
+          case 'b':
+            valor = v === '1';
+            break;
+          case 'e':
+            valor = null; // #N/D, #REF!: célula com erro conta como vazia
+            break;
+          default: {
+            if (v == null || v === '') break;
+            const n = Number(v);
+            if (!Number.isFinite(n)) {
+              valor = decodificarXml(v);
+              break;
+            }
+            const f = formatos[Number(at.s ?? 0)] ?? null;
+            if (f === 'data') valor = serialParaISO(n, sistema1904);
+            else if (f === 'pct') valor = Math.round(n * 100 * 1e6) / 1e6;
+            else valor = n;
           }
-          const f = formatos[Number(at.s ?? 0)] ?? null;
-          if (f === 'data') valor = serialParaISO(n, sistema1904);
-          else if (f === 'pct') valor = Math.round(n * 100 * 1e6) / 1e6;
-          else valor = n;
         }
+        if (typeof valor === 'string' && valor.trim() === '') valor = null;
+        if (valor == null) continue;
+        while (linhas.length <= lin) linhas.push([]);
+        const linha = linhas[lin];
+        while (linha.length < col) linha.push(null);
+        linha[col] = valor;
       }
-      if (typeof valor === 'string' && valor.trim() === '') valor = null;
-      if (valor == null) continue;
-      while (linhas.length <= lin) linhas.push([]);
-      const linha = linhas[lin];
-      while (linha.length < col) linha.push(null);
-      linha[col] = valor;
     }
     abas.push({ nome: a.name ?? `Aba ${abas.length + 1}`, oculta: a.state === 'hidden' || a.state === 'veryHidden', linhas });
   }
