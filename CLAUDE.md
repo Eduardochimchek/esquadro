@@ -97,6 +97,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 | `src/planilha/` | Modelo, importação e exportação da planilha |
 | `src/services/indices.ts` | IGP-M, IPCA, INPC acumulados em 12 meses (Banco Central, SGS) |
 | `src/lib/cobranca.ts` | Mensagens e links do WhatsApp |
+| `src/lib/pix.ts` | PIX copia e cola (BR Code + CRC16) e leitura da chave como foi digitada (`chavePix`: celular vira +55, CPF/CNPJ só números) |
 | `src/components/QuadroChaves.tsx` | O quadro de chaves (uma etiqueta por imóvel) |
 | `src/components/Galeria.tsx` | Carrossel de fotos do imóvel |
 | `src/components/Pasta.tsx` | Pasta de documentos (inquilino, contrato, imóvel) |

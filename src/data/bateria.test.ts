@@ -535,4 +535,11 @@ describe('dados do escritório', () => {
     salvarEmpresa({ documento: '' });
     expect(getDb().empresa.documento).toBeUndefined();
   });
+
+  it('chave PIX que não é de nenhum tipo é recusada; a digitada com máscara fica como está', () => {
+    expect(() => salvarEmpresa({ pixChave: 'Banrisul ag 0815' })).toThrow(/PIX não reconhecida/);
+    salvarEmpresa({ pixChave: '(51) 99812-4410' });
+    expect(getDb().empresa.pixChave).toBe('(51) 99812-4410');
+    salvarEmpresa({ pixChave: '' });
+  });
 });

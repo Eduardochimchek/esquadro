@@ -8,6 +8,7 @@ import type { Id, Mes } from '../../data/types';
 import { hoje } from '../../lib/dates';
 import { linkWhatsApp, mensagemAluguel, telefoneWhatsApp } from '../../lib/cobranca';
 import { copiarTexto } from '../../lib/util';
+import { pixParaReceber } from '../../lib/pix';
 import { Icone } from '../Icone';
 
 export function CobrarDialog({ contratoId, refMes, aoFechar }: { contratoId: Id; refMes: Mes; aoFechar: () => void }) {
@@ -19,6 +20,8 @@ export function CobrarDialog({ contratoId, refMes, aoFechar }: { contratoId: Id;
   const inq = pessoa(db, c.inquilinoId);
   const im = imovel(db, c.imovelId);
   const atraso = encargosDeAtraso(c, p, hj);
+  const valorHoje = p.saldo + atraso.multa + atraso.juros;
+  const pix = pixParaReceber({ chave: db.empresa.pixChave, nome: db.empresa.nome, cidade: db.empresa.cidade, valor: valorHoje, txid: `${c.codigo ?? ''}${refMes.replace('-', '')}` });
   const [texto, setTexto] = useState(() =>
     mensagemAluguel({
       escritorio: db.empresa.nome,
@@ -29,6 +32,8 @@ export function CobrarDialog({ contratoId, refMes, aoFechar }: { contratoId: Id;
       valor: p.saldo,
       hoje: hj,
       pix: db.empresa.pixChave,
+      pixCodigo: pix,
+      pixValor: valorHoje,
       multa: atraso.multa,
       juros: atraso.juros,
     }),
@@ -53,6 +58,17 @@ export function CobrarDialog({ contratoId, refMes, aoFechar }: { contratoId: Id;
           >
             <Icone nome="copiar" /> Copiar
           </button>
+          {pix && (
+            <button
+              type="button"
+              className="btn btn--secundario"
+              onClick={async () => {
+                if (await copiarTexto(pix)) avisar('Código PIX copiado: cole numa mensagem separada');
+              }}
+            >
+              <Icone nome="copiar" /> Só o PIX
+            </button>
+          )}
           <a className="btn btn--primario" href={linkWhatsApp(texto, telefone)} target="_blank" rel="noopener noreferrer" onClick={aoFechar}>
             <Icone nome="conversa" /> Abrir no WhatsApp
           </a>

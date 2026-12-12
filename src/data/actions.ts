@@ -5,6 +5,7 @@ import { agoraISO, dataBR, hoje, mesChave, mesLongo, type ISODate } from '../lib
 import { moeda, type Centavos } from '../lib/format';
 import { documentoValido, normalizarDocumento } from '../lib/br';
 import { uid } from '../lib/util';
+import { chavePix } from '../lib/pix';
 import { apagarArquivo, apagarTodosArquivos, salvarArquivo } from './arquivos';
 import { atualizar, bancoVazio, getDb, substituirBanco } from './store';
 import { contratoAtivo, fimDoPrazo, imovel, pessoa, primeiroVencimentoPadrao } from './selectors';
@@ -44,6 +45,8 @@ export function salvarEmpresa(dados: Partial<Empresa>): void {
     if (documento && !documentoValido(documento)) throw new Error('CNPJ ou CPF do escritório com dígito verificador errado. Confira os números.');
     dados = { ...dados, documento };
   }
+  if (dados.pixChave?.trim() && !chavePix(dados.pixChave))
+    throw new Error('Chave PIX não reconhecida. Use CPF, CNPJ, e-mail, celular com DDD ou a chave aleatória do banco.');
   atualizar((db) => registrar({ ...db, configurado: true, empresa: { ...db.empresa, ...dados } }, 'Dados do escritório atualizados', 'sistema', '/ajustes'));
 }
 

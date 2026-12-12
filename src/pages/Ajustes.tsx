@@ -6,6 +6,7 @@ import { espacoUsado } from '../data/arquivos';
 import { gerarCopia, lerCopia, restaurarCopia, type ResumoCopia } from '../data/backup';
 import type { Empresa } from '../data/types';
 import { UFS, mascaraDocumento, mascaraTelefone } from '../lib/br';
+import { chavePix } from '../lib/pix';
 import { dataBR, hoje, tempoRelativo } from '../lib/dates';
 import { logoParaDataUrl } from '../lib/imagem';
 import { useTema, type Tema } from '../lib/tema';
@@ -98,7 +99,15 @@ export function Ajustes() {
                 ))}
               </select>
             </Campo>
-            <Campo rotulo="Chave PIX para receber aluguel" dica="Vai na mensagem de cobrança do WhatsApp." className="inteiro">
+            <Campo
+              rotulo="Chave PIX para receber aluguel"
+              dica={
+                chavePix(e.pixChave)
+                  ? `Chave de ${chavePix(e.pixChave)!.tipo}. Vai na mensagem de cobrança, com o PIX copia e cola já com o valor.`
+                  : 'Vai na mensagem de cobrança, com o PIX copia e cola já com o valor.'
+              }
+              className="inteiro"
+            >
               <input value={e.pixChave ?? ''} onChange={(x) => mudar('pixChave', x.target.value)} />
             </Campo>
           </div>

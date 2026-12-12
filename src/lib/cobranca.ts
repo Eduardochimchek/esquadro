@@ -26,6 +26,9 @@ export interface DadosLembrete {
   valor: number;
   hoje: ISODate;
   pix?: string;
+  /** PIX copia e cola já com o valor (ver lib/pix.ts) */
+  pixCodigo?: string;
+  pixValor?: number;
   multa?: number;
   juros?: number;
 }
@@ -46,6 +49,7 @@ export function mensagemAluguel(d: DadosLembrete): string {
     linhas.push('Se já pagou, pode desconsiderar e me mandar o comprovante. Se precisar combinar uma data, é só responder.');
   }
   if (d.pix) linhas.push('', `Chave PIX: ${d.pix}`);
+  if (d.pixCodigo) linhas.push('', `PIX copia e cola${d.pixValor ? `, já com o valor de ${moeda(d.pixValor)}` : ''}:`, d.pixCodigo);
   linhas.push('', 'Obrigado!');
   return linhas.join('\n');
 }

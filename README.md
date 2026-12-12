@@ -11,7 +11,7 @@ Feito para o Reginaldo administrar os imóveis de um cliente. Projeto separado d
 ## O que faz
 
 - **Início**: recebido no mês, em atraso, a repassar e imóveis alugados; a lista do que fazer hoje (cobrar, contrato terminando, reajuste chegando, garantia vencendo, contrato sem digitalizar) e o **quadro de chaves**, com uma etiqueta por imóvel.
-- **Aluguéis**: mês a mês, quem pagou, quem deve e o que vence. Registro de pagamento com multa e juros calculados pelos dias de atraso, pagamento parcial, desconto, recibo para imprimir e cobrança pelo WhatsApp (só abre a conversa; nada sai sozinho).
+- **Aluguéis**: mês a mês, quem pagou, quem deve e o que vence. Registro de pagamento com multa e juros calculados pelos dias de atraso, pagamento parcial, desconto, recibo para imprimir e cobrança pelo WhatsApp com PIX copia e cola já com o valor do dia (só abre a conversa; nada sai sozinho).
 - **Contratos**: prazo (ex.: 12 ou 30 meses) com régua de tempo, aviso antes de terminar (90 dias, ajustável), prazo indeterminado depois do fim, reajuste anual com o índice buscado no Banco Central (IGP-M, IPCA, INPC), renovação, encerramento com multa proporcional (art. 4º da Lei 8.245).
 - **Imóveis**: cadastro completo, carrossel de fotos (a primeira é a capa) e documentos do imóvel (matrícula, IPTU).
 - **Pessoas**: proprietários, inquilinos e fiadores. Cada inquilino tem **a sua pasta** com os documentos digitalizados (PDF ou foto tirada pelo celular), junto com os documentos dos contratos dele.

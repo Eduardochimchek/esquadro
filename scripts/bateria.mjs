@@ -321,6 +321,7 @@ try {
     const texto = decodeURIComponent(link.split('text=')[1] ?? '');
     conferir(link.startsWith('https://wa.me/5551988887777'), `link sem o WhatsApp da inquilina: ${link.slice(0, 40)}`);
     conferir(texto.includes('aluguel@exemplo.com.br'), 'mensagem sem a chave PIX do escritório');
+    conferir(/PIX copia e cola, já com o valor de R\$/.test(texto) && /000201[^\n]+br\.gov\.bcb\.pix[^\n]+6304[0-9A-F]{4}/.test(texto), 'mensagem sem o PIX copia e cola');
     await dialogo().getByRole('button', { name: /Fechar|Cancelar/ }).first().click();
   });
 
