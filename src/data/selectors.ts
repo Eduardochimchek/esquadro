@@ -111,6 +111,26 @@ export const encargosDoMes = (c: Contrato, ref: Mes): Encargo[] => c.encargos.fi
 export const encargosVigentes = (c: Contrato): Encargo[] => c.encargos.filter((e) => !e.ate);
 export const encargosMensais = (c: Contrato, ref?: Mes): Centavos => (ref ? encargosDoMes(c, ref) : encargosVigentes(c)).reduce((s, e) => s + e.valor, 0);
 
+/** Condomínio ou IPTU pelo começo do nome ("Condomínio do Ed. Sol", "IPTU (10x)"): as colunas da planilha. */
+export function tipoDeEncargo(descricao: string): 'condominio' | 'iptu' | undefined {
+  const t = descricao.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  if (t.startsWith('condom')) return 'condominio';
+  if (t.startsWith('iptu')) return 'iptu';
+  return undefined;
+}
+
+/** Soma dos encargos de um tipo num mês (o que vai na coluna da planilha). */
+export const encargoDoTipo = (c: Contrato, tipo: 'condominio' | 'iptu', ref: Mes): Centavos =>
+  encargosDoMes(c, ref)
+    .filter((e) => tipoDeEncargo(e.descricao) === tipo)
+    .reduce((s, e) => s + e.valor, 0);
+
+/** Mês em que uma mudança de valor passa a valer: este mês, ou o seguinte ao último aluguel já pago (pago adiantado não muda). */
+export function mesDaMudanca(pagamentosDoContrato: Pagamento[], mesHoje: Mes): Mes {
+  const ultimoPago = pagamentosDoContrato.reduce((m, p) => (p.ref > m ? p.ref : m), '');
+  return ultimoPago >= mesHoje ? addMesesChave(ultimoPago, 1) : mesHoje;
+}
+
 /**
  * Troca os encargos de um contrato que já tem aluguel pago sem mexer nos meses passados: o que mudou
  * ou saiu vale até o mês antes de `aPartirDe`; o novo valor (ou encargo novo) vale de `aPartirDe` em diante.

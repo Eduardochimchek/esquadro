@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Database, Empresa } from './types';
 
-export const VERSAO_BANCO = 1;
+export const VERSAO_BANCO = 2;
 const CHAVE = 'esquadro:db';
 
 export const EMPRESA_PADRAO: Empresa = {
@@ -37,6 +37,23 @@ const ouvintes = new Set<Ouvinte>();
 let estado: Database | null = null;
 let erroPersistencia: string | null = null;
 
+/**
+ * Versão 2: repasse guarda a taxa de administração usada. Os de antes ganham a taxa em vigor na
+ * migração (contrato, senão proprietário, senão padrão do escritório), para mudar a taxa depois não
+ * reabrir mês já repassado.
+ */
+function congelarTaxas(db: Partial<Database>) {
+  const repasses = db.repasses ?? [];
+  if (!repasses.some((r) => r.taxaPct == null)) return repasses;
+  const padrao = db.empresa?.taxaAdmPadrao ?? EMPRESA_PADRAO.taxaAdmPadrao;
+  return repasses.map((r) => {
+    if (r.taxaPct != null) return r;
+    const c = db.contratos?.find((x) => x.id === r.contratoId);
+    const dono = db.pessoas?.find((p) => p.id === db.imoveis?.find((i) => i.id === c?.imovelId)?.proprietarioId);
+    return { ...r, taxaPct: c?.taxaAdministracao ?? dono?.taxaAdministracao ?? padrao };
+  });
+}
+
 /** Completa campos que versões futuras acrescentarem, sem perder nada. */
 export function normalizar(db: Partial<Database>): Database {
   const base = bancoVazio();
@@ -50,7 +67,7 @@ export function normalizar(db: Partial<Database>): Database {
     contratos: (db.contratos ?? []).map((c) => ({ ...c, fiadorIds: c.fiadorIds ?? [], encargos: c.encargos ?? [], reajustes: c.reajustes ?? [] })),
     pagamentos: db.pagamentos ?? [],
     lancamentos: db.lancamentos ?? [],
-    repasses: db.repasses ?? [],
+    repasses: congelarTaxas(db),
     documentos: db.documentos ?? [],
     atividades: db.atividades ?? [],
   };

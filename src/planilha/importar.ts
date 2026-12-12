@@ -12,7 +12,7 @@ import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDi
 import { parsePct } from '../lib/numeros';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
-import { aluguelVigente, codigoSugerido, encargosVigentes, mesclarEncargos, fimDoPrazo, numeroDaParcela, parcelaDoMes, pctTexto, primeiroVencimentoPadrao, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
+import { aluguelVigente, codigoSugerido, encargosVigentes, mesclarEncargos, mesDaMudanca, tipoDeEncargo, fimDoPrazo, numeroDaParcela, parcelaDoMes, pctTexto, primeiroVencimentoPadrao, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
 import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Mes, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
 import { INDICES } from '../data/types';
 import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
@@ -117,20 +117,31 @@ const mesBR = (m: Mes) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
  * aluguel já pago, o valor novo vale deste mês em diante (os meses pagos ficam como eram).
  * Em branco, fica o que estava; outros encargos do sistema (seguro, por exemplo) continuam.
  */
-function encargosDaPlanilha(antigo: Contrato | undefined, daPlanilha: Encargo[], pagamentos: Pagamento[], mesHoje: Mes): Encargo[] {
-  if (!antigo) return daPlanilha;
-  if (!daPlanilha.length) return antigo.encargos;
+function encargosDaPlanilha(antigo: Contrato | undefined, colunas: { condominio?: Centavos; iptu?: Centavos }, pagamentos: Pagamento[], mesHoje: Mes): Encargo[] {
+  const nomes = { condominio: 'Condomínio', iptu: 'IPTU' } as const;
+  const tipos = ['condominio', 'iptu'] as const;
+  if (!antigo) return tipos.filter((t) => colunas[t]).map((t) => ({ id: uid('e'), descricao: nomes[t], valor: colunas[t]! }));
+  // casa pelo começo do nome, igual à exportação (que soma os do mesmo tipo); coluna em branco: fica o que estava
   const vigentes = encargosVigentes(antigo);
-  const nomes = new Set(daPlanilha.map((e) => normalizarTitulo(e.descricao)));
-  const novos = [
-    ...daPlanilha.map((e) => ({ ...e, id: vigentes.find((a) => normalizarTitulo(a.descricao) === normalizarTitulo(e.descricao))?.id ?? e.id })),
-    ...vigentes.filter((a) => !nomes.has(normalizarTitulo(a.descricao)) && !['condominio', 'iptu'].includes(normalizarTitulo(a.descricao))),
-  ];
-  return pagamentos.some((p) => p.contratoId === antigo.id) ? mesclarEncargos(antigo.encargos, novos, mesHoje) : novos;
+  let novos = [...vigentes];
+  let mudou = false;
+  for (const t of tipos) {
+    const valor = colunas[t];
+    if (valor == null) continue;
+    const doTipo = vigentes.filter((e) => tipoDeEncargo(e.descricao) === t);
+    if (doTipo.reduce((s, e) => s + e.valor, 0) === valor) continue;
+    mudou = true;
+    novos = novos.filter((e) => !doTipo.includes(e));
+    if (valor > 0) novos.push({ id: doTipo[0]?.id ?? uid('e'), descricao: doTipo[0]?.descricao ?? nomes[t], valor });
+  }
+  if (!mudou) return antigo.encargos;
+  const pagos = pagamentos.filter((p) => p.contratoId === antigo.id);
+  return pagos.length ? mesclarEncargos(antigo.encargos, novos, mesDaMudanca(pagos, mesHoje)) : novos;
 }
 
-/** Mês em que passou a valer o reajuste do último aniversário até hoje (o 1º, se ainda não fez um ano). */
-function ultimoAniversarioAte(c: Contrato, hoje: ISODate): Mes {
+/** Mês em que passou a valer o reajuste do último aniversário até hoje (undefined se ainda não fez um ano). */
+function ultimoAniversarioAte(c: Contrato, hoje: ISODate): Mes | undefined {
+  if (addMeses(c.inicio, 12) > hoje) return undefined;
   let k = 1;
   while (k < 100 && addMeses(c.inicio, 12 * (k + 1)) <= hoje) k++;
   return mesChave(vencimentoDaParcela(c, 12 * k + 1));
@@ -423,7 +434,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const conjugeCpf = s(v.conjugeCpf);
       let taxa = n(v.taxaAdministracao);
       if (taxa != null && (taxa < 0 || taxa > 10000)) {
-        avisos.push({ aba: aba.nome, linha: l.linha, texto: `taxa de administração de ${pctTexto(taxa)} está fora do razoável; ficou a taxa padrão do escritório` });
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `taxa de administração de ${pctTexto(taxa)} está fora do razoável e foi ignorada (fica a que já estava; sem nenhuma, vale a padrão do escritório)` });
         taxa = undefined;
       }
       const endereco = {
@@ -701,9 +712,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         falha('multa rescisória é em número de aluguéis, entre 0 e 12');
         continue;
       }
-      const encargos: Encargo[] = [];
-      if (n(v.condominio)) encargos.push({ id: uid('e'), descricao: 'Condomínio', valor: n(v.condominio)! });
-      if (n(v.iptu)) encargos.push({ id: uid('e'), descricao: 'IPTU', valor: n(v.iptu)! });
+      const colunasEncargo = { condominio: n(v.condominio), iptu: n(v.iptu) };
 
       let idx = contratos.findIndex((c) => c.codigo?.toUpperCase() === codigo);
       // mesmo código, mas outro imóvel ou outro inquilino: é contrato novo (a tela também numera CON-001...)
@@ -731,6 +740,12 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       // 1º vencimento: o da planilha; senão o que já estava, se o início e o dia não mudaram
       const mesmoCalendario = antigo && antigo.inicio === inicio && antigo.diaVencimento === dia;
       const primeiroVencimento = s(v.primeiroVencimento) ?? (mesmoCalendario ? antigo.primeiroVencimento : primeiroVencimentoPadrao(inicio, dia));
+      // como na tela: o início novo não pode deixar aluguel já pago antes do 1º vencimento
+      const escondido = antigo && pagamentos.filter((p) => p.contratoId === antigo.id && p.ref < mesChave(primeiroVencimento)).sort((a, b) => a.ref.localeCompare(b.ref))[0];
+      if (escondido) {
+        falha(`há pagamento do aluguel de ${mesBR(escondido.ref)}, antes do 1º vencimento que o início novo daria (${dataBR(primeiroVencimento)}); confira o início ou preencha o 1º vencimento`);
+        continue;
+      }
       // aluguéis acertados antes do sistema: o que a planilha diz; senão o que já estava; senão o mês
       // antes do primeiro pagamento da aba Pagamentos; sem pagamento nenhum, até o mês passado
       const primeiroMes = mesChave(primeiroVencimento);
@@ -755,8 +770,9 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         inicio,
         prazoMeses,
         fim,
-        // contrato que já existe e planilha sem o aluguel inicial: o valor de origem fica (senão os meses pagos mudariam)
-        aluguel: inicial && inicial !== atualValor ? inicial : antigo && !inicial ? antigo.aluguel : atualValor,
+        // contrato que já existe: o valor de origem e os reajustes ficam (senão os meses pagos mudariam);
+        // diferença no aluguel atual vira reajuste novo, logo abaixo
+        aluguel: antigo ? antigo.aluguel : inicial && inicial !== atualValor ? inicial : atualValor,
         diaVencimento: dia,
         primeiroVencimento,
         indice,
@@ -771,7 +787,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         jurosMes: n(v.jurosMes) ?? antigo?.jurosMes ?? atual.empresa.jurosPadrao,
         multaRescisoria: n(v.multaRescisoria) ?? antigo?.multaRescisoria ?? 3,
         taxaAdministracao: n(v.taxaAdministracao) ?? antigo?.taxaAdministracao,
-        encargos: encargosDaPlanilha(antigo, encargos, pagamentos, mesHoje),
+        encargos: encargosDaPlanilha(antigo, colunasEncargo, pagamentos, mesHoje),
         reajustes: antigo?.reajustes ?? [],
         encerradoEm,
         motivoEncerramento: antigo?.motivoEncerramento,
@@ -780,8 +796,11 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         atualizadoEm: antigo ? agora : undefined,
       };
       // valor de hoje diferente do inicial: registra o reajuste que levou até ele
-      if (inicial && inicial !== atualValor) {
-        const aPartirDe = ultimoReajuste ?? ultimoAniversarioAte(base, hoje);
+      if (!antigo && inicial && inicial !== atualValor) {
+        const aniversario = ultimoAniversarioAte(base, hoje);
+        const aPartirDe = ultimoReajuste ?? aniversario ?? mesHoje;
+        if (!ultimoReajuste && !aniversario)
+          avisos.push({ aba: aba.nome, linha: l.linha, texto: `${codigo} ainda não fez um ano e o aluguel atual é diferente do inicial: o valor atual vale de ${mesLongo(mesHoje)} em diante (preencha "Último reajuste" se foi antes)` });
         if (!base.reajustes.some((x) => x.aPartirDe === aPartirDe && x.valorNovo === atualValor)) {
           const rj: Reajuste = {
             id: uid('r'),
@@ -795,9 +814,11 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
           base.reajustes = [...base.reajustes.filter((x) => x.aPartirDe !== aPartirDe), rj].sort((a, b) => a.aPartirDe.localeCompare(b.aPartirDe));
         }
         if (!ultimoReajuste) base.reajusteBase = addMesesChave(aPartirDe, -1);
-      } else if (antigo && !inicial && aluguelVigente(base, mesHoje) !== atualValor) {
-        // só o aluguel atual mudou: vira reajuste a partir do último reajuste informado (ou deste mês)
-        const aPartirDe = ultimoReajuste && ultimoReajuste <= mesHoje ? ultimoReajuste : mesHoje;
+      } else if (antigo && aluguelVigente(base, mesHoje) !== atualValor) {
+        // o aluguel atual mudou: vira reajuste a partir do "Último reajuste" (se for depois de todos os
+        // já registrados) ou deste mês; os reajustes do sistema e os meses antes ficam como estavam
+        const ultimoRegistrado = antigo.reajustes.at(-1)?.aPartirDe ?? antigo.reajusteBase ?? '';
+        const aPartirDe = ultimoReajuste && ultimoReajuste > ultimoRegistrado && ultimoReajuste <= mesHoje ? ultimoReajuste : mesHoje;
         const anterior = aluguelVigente(base, addMesesChave(aPartirDe, -1));
         base.reajustes = [
           ...base.reajustes.filter((x) => x.aPartirDe < aPartirDe),
@@ -840,6 +861,8 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
   {
     const aba = abaDe('pagamentos');
     const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
+    type Linha = { l: LinhaPlanilha; v: Convertido; contratoId: Id; mes: Mes; data: ISODate; valor: Centavos; multa: Centavos; desconto: Centavos };
+    const validas: Linha[] = [];
     for (const l of leitura.abas.pagamentos ?? []) {
       const v = converterLinha(aba, l, erros);
       if (!v) {
@@ -878,18 +901,29 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         r.ignorados++;
         continue;
       }
-      const candidatos = pagamentos.filter((p) => doSistema.has(p.id) && !casados.has(p.id) && p.contratoId === contratoId && p.ref === mes && p.data === data);
-      const igual = candidatos.find((p) => p.valor === valor);
-      if (igual) {
-        casados.add(igual.id);
-        r.atualizados++;
+      validas.push({ l, v, contratoId, mes, data, valor, multa, desconto });
+    }
+    const doMesmoDia = (x: Linha) => pagamentos.filter((p) => doSistema.has(p.id) && !casados.has(p.id) && p.contratoId === x.contratoId && p.ref === x.mes && p.data === x.data);
+    // 1ª passada: linha igual a um pagamento do sistema (mesmo valor); multa e desconto podem ter mudado
+    const restantes: Linha[] = [];
+    for (const x of validas) {
+      const igual = doMesmoDia(x).find((p) => p.valor === x.valor);
+      if (!igual) {
+        restantes.push(x);
         continue;
       }
-      // mesmo contrato, mês e dia com outro valor: é correção do valor, não pagamento novo
+      casados.add(igual.id);
+      if (igual.multa + igual.juros !== x.multa || igual.desconto !== x.desconto)
+        pagamentos[pagamentos.indexOf(igual)] = { ...igual, multa: x.multa, juros: 0, desconto: x.desconto };
+      r.atualizados++;
+    }
+    // 2ª passada: mesmo contrato, mês e dia com outro valor é correção; o resto é pagamento novo
+    for (const { l, v, contratoId, mes, data, valor, multa, desconto } of restantes) {
+      const candidatos = doMesmoDia({ l, v, contratoId, mes, data, valor, multa, desconto });
       if (candidatos.length === 1) {
         const antes = candidatos[0];
         casados.add(antes.id);
-        pagamentos[pagamentos.indexOf(antes)] = { ...antes, valor, multa, desconto, obs: s(v.obs) ?? antes.obs };
+        pagamentos[pagamentos.indexOf(antes)] = { ...antes, valor, multa, juros: 0, desconto, obs: s(v.obs) ?? antes.obs };
         avisos.push({ aba: aba.nome, linha: l.linha, texto: `pagamento de ${dataBR(data)} corrigido de ${moeda(antes.valor)} para ${moeda(valor)}` });
         r.atualizados++;
         continue;
@@ -938,7 +972,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     const marcado = doMes.reduce((t, x) => t + x.valor, 0);
     const valor = Math.min(rp.pendente, Math.round((rp.aRepassar * marcado) / parcela.recebido));
     const data = doMes.reduce((m, x) => (x.data > m ? x.data : m), r.data);
-    if (valor > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
+    if (valor > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor, taxaPct: rp.taxaPct, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
   }
   if (repassadosPorPadrao) {
     avisos.push({

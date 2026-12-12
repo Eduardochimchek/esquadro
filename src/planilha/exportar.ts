@@ -4,7 +4,7 @@
 import { mesChave, type ISODate } from '../lib/dates';
 import { mascaraDocumento } from '../lib/br';
 import type { AbaParaGravar, FormatoColuna } from '../lib/xlsx';
-import { aluguelVigente, codigoSugerido, encargosDoMes, parcelaDoMes, repasseDaParcela } from '../data/selectors';
+import { aluguelVigente, codigoSugerido, encargoDoTipo, parcelaDoMes, repasseDaParcela } from '../data/selectors';
 import type { Contrato, Database, Id, Imovel, Pagamento, Papel, Pessoa } from '../data/types';
 import { MODELO, type ChaveAba, type ColunaModelo } from './modelo';
 
@@ -155,7 +155,7 @@ function valoresContrato(db: Database, c: Contrato, hoje: ISODate): Record<strin
   const atual = aluguelVigente(c, mesChave(hoje));
   // o último reajuste que já vale (um futuro, já registrado, mudaria o valor de hoje na volta)
   const ultimo = c.reajustes.filter((r) => r.aPartirDe <= mesChave(hoje)).at(-1)?.aPartirDe ?? c.reajusteBase;
-  const encargo = (nome: string) => encargosDoMes(c, mesChave(hoje)).find((e) => e.descricao.toLowerCase().startsWith(nome))?.valor;
+  const encargo = (nome: string) => encargoDoTipo(c, nome === 'iptu' ? 'iptu' : 'condominio', mesChave(hoje)) || undefined;
   return {
     codigo: c.codigo,
     imovel: im?.codigo,

@@ -8,7 +8,7 @@ import { uid } from '../lib/util';
 import { chavePix } from '../lib/pix';
 import { apagarArquivo, apagarTodosArquivos, salvarArquivo } from './arquivos';
 import { atualizar, bancoVazio, getDb, substituirBanco } from './store';
-import { contratoAtivo, fimDoPrazo, imovel, mesclarEncargos, parcelaDoMes, pessoa, primeiroVencimentoPadrao, repasseDaParcela } from './selectors';
+import { contratoAtivo, fimDoPrazo, imovel, mesclarEncargos, mesDaMudanca, parcelaDoMes, pessoa, primeiroVencimentoPadrao, repasseDaParcela } from './selectors';
 import type {
   Atividade,
   CategoriaDocumento,
@@ -215,7 +215,7 @@ export function salvarContrato(entrada: ContratoEntrada): Contrato {
   if (antesDoInicio)
     throw new Error(`Há pagamento do aluguel de ${mesLongo(antesDoInicio.ref)}, antes do 1º vencimento novo (${dataBR(primeiroVencimento)}). Confira o início e o 1º vencimento, ou exclua o pagamento antes.`);
   // com aluguel já pago, condomínio e IPTU novos valem deste mês em diante (os meses pagos ficam como eram)
-  const encargos = existente && pagos.length ? mesclarEncargos(existente.encargos, entrada.encargos, mesChave(hoje())) : entrada.encargos;
+  const encargos = existente && pagos.length ? mesclarEncargos(existente.encargos, entrada.encargos, mesDaMudanca(pagos, mesChave(hoje()))) : entrada.encargos;
   const c: Contrato = {
     ...entrada,
     encargos,
