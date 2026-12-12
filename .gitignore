@@ -13,10 +13,16 @@ coverage/
 
 # capturas: só as usadas no README vão para o git (gere todas com npm run screenshots)
 docs/screenshots/*
-!docs/screenshots/inicio-desktop.png
-!docs/screenshots/inicio-celular.png
-!docs/screenshots/contrato-desktop.png
-!docs/screenshots/alugueis-desktop.png
-!docs/screenshots/imovel-desktop.png
-!docs/screenshots/recibo-desktop.png
-!docs/screenshots/inicio-desktop-escuro.png
+!docs/screenshots/inicio-desktop-tela.png
+!docs/screenshots/alugueis-desktop-tela.png
+!docs/screenshots/contrato-desktop-tela.png
+!docs/screenshots/imovel-desktop-tela.png
+!docs/screenshots/pessoa-desktop-tela.png
+!docs/screenshots/imoveis-quadro-desktop-tela.png
+!docs/screenshots/planilha-desktop-tela.png
+!docs/screenshots/repasses-desktop-tela.png
+!docs/screenshots/recibo-desktop-tela.png
+!docs/screenshots/inicio-celular-tela.png
+!docs/screenshots/pagamento-celular.png
+!docs/screenshots/boas-vindas-celular-tela.png
+!docs/screenshots/contrato-celular-escuro-tela.png

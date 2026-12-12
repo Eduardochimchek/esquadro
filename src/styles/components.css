@@ -1099,3 +1099,10 @@ dialog.modal .camada__estrutura {
 .regua-prazo--passou > span {
   background: var(--critico);
 }
+.faixa > svg {
+  flex: none;
+}
+.faixa > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}

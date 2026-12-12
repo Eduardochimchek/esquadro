@@ -86,6 +86,39 @@ async function colocarFotos(pagina) {
   await pagina.waitForSelector('.galeria__foto img', { timeout: 10000 });
 }
 
+/** Documentos de mentira (folhas desenhadas) na pasta de um inquilino. */
+async function guardarDocumentos(pagina) {
+  await pagina.goto(`${URL_BASE}#/pessoas/ex-p5`);
+  const folhas = await pagina.evaluate(() =>
+    [0, 1].map((n) => {
+      const c = document.createElement('canvas');
+      c.width = 900;
+      c.height = 1270;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fdfdfb';
+      g.fillRect(0, 0, 900, 1270);
+      g.fillStyle = '#c9cfca';
+      for (let i = 0; i < 34; i++) g.fillRect(90, 160 + i * 30, 720 - ((i * 37 + n * 50) % 260), 10);
+      g.fillStyle = '#5a6866';
+      g.fillRect(90, 80, 480, 26);
+      return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+    }),
+  );
+  const docs = [
+    ['contrato', 'Contrato de locação assinado.jpg'],
+    ['identidade', 'RG e CPF.jpg'],
+  ];
+  for (const [i, [categoria, nome]] of docs.entries()) {
+    await pagina.getByRole('button', { name: 'Guardar documento' }).first().click();
+    await pagina.waitForSelector('dialog[open] #form-documento');
+    await pagina.locator('dialog[open] select').first().selectOption(categoria);
+    await pagina.locator('dialog[open] input[type=file]').first().setInputFiles({ name: nome, mimeType: 'image/jpeg', buffer: Buffer.from(folhas[i], 'base64') });
+    await pagina.locator('dialog[open] button[type=submit]').click();
+    await pagina.waitForFunction((n) => document.querySelectorAll('.arquivo').length >= n, i + 1, { timeout: 10000 });
+    await pagina.waitForSelector('dialog[open] #form-documento', { state: 'detached' }).catch(() => undefined);
+  }
+}
+
 try {
   await esperarServidor();
   const navegador = await abrirNavegador();
@@ -103,7 +136,10 @@ try {
       // primeiro acesso
       await pagina.goto(URL_BASE);
       await pagina.waitForSelector('.boas-vindas');
-      if (tema === 'claro' && quer('boas-vindas')) await pagina.screenshot({ path: path.join(saida, `boas-vindas-${modo}.png`), fullPage: true });
+      if (tema === 'claro' && quer('boas-vindas')) {
+        await pagina.screenshot({ path: path.join(saida, `boas-vindas-${modo}.png`), fullPage: true });
+        await pagina.screenshot({ path: path.join(saida, `boas-vindas-${modo}-tela.png`) });
+      }
       await pagina.fill('.boas-vindas input', 'Prado Administração de Imóveis');
       // banco zerado
       await pagina.getByRole('button', { name: /Começar do zero/ }).click();
@@ -113,11 +149,14 @@ try {
       await pagina.goto(`${URL_BASE}#/ajustes`);
       await pagina.getByRole('button', { name: 'Ver com dados de exemplo' }).click();
       await pagina.waitForSelector('.placar');
-      if (modo === 'desktop' && tema === 'claro') await colocarFotos(pagina);
+      if (tema === 'claro') {
+        await colocarFotos(pagina);
+        await guardarDocumentos(pagina);
+      }
 
       for (const t of telas) {
         if (!quer(t.nome)) continue;
-        if (tema === 'escuro' && !['inicio', 'contrato', 'alugueis', 'imovel'].includes(t.nome)) continue;
+        if (tema === 'escuro' && !['inicio', 'contrato', 'alugueis', 'imovel', 'pessoa'].includes(t.nome)) continue;
         let rota = t.rota;
         if (t.nome === 'recibo') {
           const mes = await pagina.evaluate(() => JSON.parse(localStorage.getItem('esquadro:db')).pagamentos.find((p) => p.contratoId === 'ex-c1')?.ref);
@@ -133,7 +172,10 @@ try {
         await pagina.addStyleTag({ content: '.avisos{display:none!important}' });
         const larga = await pagina.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
         if (larga) problemas.push(`${modo}/${tema} ${t.nome}: rolagem horizontal (${await pagina.evaluate(() => document.documentElement.scrollWidth)} px)`);
-        await pagina.screenshot({ path: path.join(saida, `${t.nome}-${modo}${tema === 'escuro' ? '-escuro' : ''}.png`), fullPage: true });
+        const base = `${t.nome}-${modo}${tema === 'escuro' ? '-escuro' : ''}`;
+        await pagina.screenshot({ path: path.join(saida, `${base}.png`), fullPage: true });
+        // versão "tela" (só o que cabe na tela): é a que vai para o README
+        await pagina.screenshot({ path: path.join(saida, `${base}-tela.png`) });
       }
 
       // diálogo de pagamento (o formulário mais usado)

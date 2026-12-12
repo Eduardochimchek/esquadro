@@ -69,10 +69,11 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - A skill `frontend-design` (Anthropic, Apache 2.0) está em `.claude/skills/`. Auditor opcional: `DO_NOT_TRACK=1 npx impeccable detect http://localhost:PORTA/`.
 
 ### Qualidade e git
-- `npm run verificar` verde antes de commitar. Mudança visual: `npm run screenshots` e olhe as imagens.
+- `npm run verificar` verde antes de commitar.
+- **Mudou qualquer coisa no front (tela, CSS, texto da interface, componente)? Atualize os prints do README no mesmo commit**: rode `npm run build && npm run screenshots`, olhe as imagens (desktop e celular, claro e escuro) e commite as capturas que o README usa. Tela nova ou mudança grande: acrescente a captura no README e libere o arquivo no `.gitignore` (lista `!docs/screenshots/...`). Captura que precisar de dado (foto, documento) entra no roteiro de `scripts/screenshots.mjs`, nunca com dado real.
 - Lógica nova em `src/lib`, `src/data` ou `src/planilha` ganha teste. Fluxo novo importante ganha passo no `scripts/smoke.mjs`.
 - Commits pequenos, em português, no imperativo.
-- **Publicar no GitHub (criar repositório, push, Pages) só com confirmação do Eduardo.**
+- Repositório: [github.com/Eduardochimchek/esquadro](https://github.com/Eduardochimchek/esquadro). Push na `main` publica a demonstração no GitHub Pages ([eduardochimchek.github.io/esquadro](https://eduardochimchek.github.io/esquadro/)) depois do CI; não quebre a demonstração.
 
 ## Mapa do código
 

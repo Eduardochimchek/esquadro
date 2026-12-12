@@ -4,7 +4,9 @@ Administração de aluguéis para um escritório pequeno: quem pagou e quem est�
 
 Feito para o Reginaldo administrar os imóveis de um cliente. Projeto separado do Prumo (reaproveita algumas peças dele: datas, dinheiro, CPF/CNPJ, PIX, diálogos).
 
-![Início](docs/screenshots/inicio-desktop.png)
+**Demonstração:** [eduardochimchek.github.io/esquadro](https://eduardochimchek.github.io/esquadro/). Na primeira tela, escolha "Ver com dados de exemplo" (inventados). Tudo fica só no seu navegador.
+
+![Início: placar do mês, o que fazer e o quadro de chaves](docs/screenshots/inicio-desktop-tela.png)
 
 ## O que faz
 
@@ -16,6 +18,28 @@ Feito para o Reginaldo administrar os imóveis de um cliente. Projeto separado d
 - **Repasses**: o que entrou menos a taxa de administração, por proprietário, e o demonstrativo mensal para imprimir.
 - **Planilha**: modelo em Excel para preencher antes do sistema, importação que confere linha por linha e exportação no mesmo formato (dá para ir e voltar sem duplicar).
 - **Ajustes**: nome e logo do escritório (sem logo, fica o nome), padrões de multa, juros e taxa, tema claro/escuro, cópia de segurança completa (cadastro e arquivos num arquivo só).
+
+## Telas
+
+| | |
+|---|---|
+| ![Aluguéis do mês](docs/screenshots/alugueis-desktop-tela.png) | ![Contrato com parcelas](docs/screenshots/contrato-desktop-tela.png) |
+| **Aluguéis**: quem pagou, quem deve, o que vence | **Contrato**: prazo, reajuste, garantia e cada aluguel |
+| ![Imóvel com carrossel de fotos](docs/screenshots/imovel-desktop-tela.png) | ![Pasta do inquilino](docs/screenshots/pessoa-desktop-tela.png) |
+| **Imóvel**: carrossel de fotos e documentos | **Pasta do inquilino**: documentos digitalizados |
+| ![Quadro de chaves](docs/screenshots/imoveis-quadro-desktop-tela.png) | ![Planilha](docs/screenshots/planilha-desktop-tela.png) |
+| **Quadro de chaves**: uma etiqueta por imóvel | **Planilha**: modelo, importação e exportação |
+| ![Repasses](docs/screenshots/repasses-desktop-tela.png) | ![Recibo](docs/screenshots/recibo-desktop-tela.png) |
+| **Repasses** aos proprietários | **Recibo** para imprimir ou salvar em PDF |
+
+No celular (390 px) e no tema escuro:
+
+| | | | |
+|---|---|---|---|
+| ![Início no celular](docs/screenshots/inicio-celular-tela.png) | ![Registrar pagamento no celular](docs/screenshots/pagamento-celular.png) | ![Primeiro acesso no celular](docs/screenshots/boas-vindas-celular-tela.png) | ![Contrato no tema escuro](docs/screenshots/contrato-celular-escuro-tela.png) |
+| Início | Registrar pagamento | Primeiro acesso | Tema escuro |
+
+As capturas são geradas por `npm run screenshots` (com dados de exemplo inventados) e atualizadas a cada mudança de tela.
 
 ## Como rodar
 

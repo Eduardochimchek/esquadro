@@ -1,5 +1,5 @@
 # CI + publicação no GitHub Pages.
-# Todo push na main: typecheck, testes, build e publicação. (O repositório ainda não foi criado no GitHub.)
+# Todo push na main: typecheck, testes, build e publicação.
 # Pull requests: só verificação (sem deploy).
 name: CI e publicação
 
