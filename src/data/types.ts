@@ -112,6 +112,10 @@ export interface Encargo {
   id: Id;
   descricao: string;
   valor: Centavos;
+  /** vale a partir deste mês (mudança feita com aluguéis já pagos; os meses antes ficam como eram) */
+  aPartirDe?: Mes;
+  /** valeu até este mês (foi trocado ou tirado) */
+  ate?: Mes;
 }
 
 export interface Reajuste {
@@ -205,6 +209,8 @@ export interface Repasse {
   ref: Mes;
   data: ISODate;
   valor: Centavos;
+  /** taxa de administração usada no repasse: mudar a taxa depois não reabre o mês já repassado */
+  taxaPct?: Pct;
   obs?: string;
   criadoEm: string;
 }

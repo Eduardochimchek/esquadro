@@ -6,13 +6,13 @@
 //    os erros (linhas que ficam de fora) e os avisos (entram, mas vale conferir).
 // Reimportar a mesma planilha atualiza em vez de duplicar: casa pelo código e pelo CPF/CNPJ.
 
-import { addMesesChave, mesChave, mesLongo, type ISODate } from '../lib/dates';
-import { parseMoeda, type Centavos } from '../lib/format';
+import { addMeses, addMesesChave, dataBR, mesChave, mesLongo, type ISODate } from '../lib/dates';
+import { moeda, parseMoeda, type Centavos } from '../lib/format';
 import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDigitos } from '../lib/br';
 import { parsePct } from '../lib/numeros';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
-import { codigoSugerido, fimDoPrazo, parcelaDoMes, primeiroVencimentoPadrao, reajusteDaVez, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
+import { aluguelVigente, codigoSugerido, encargosVigentes, mesclarEncargos, fimDoPrazo, numeroDaParcela, parcelaDoMes, pctTexto, primeiroVencimentoPadrao, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
 import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Mes, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
 import { INDICES } from '../data/types';
 import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
@@ -110,6 +110,32 @@ export function lerPlanilha(abas: AbaLida[]): Leitura {
   return leitura;
 }
 
+const mesBR = (m: Mes) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+
+/**
+ * Condomínio e IPTU da planilha num contrato que já existe: casa pelo nome com os do sistema; com
+ * aluguel já pago, o valor novo vale deste mês em diante (os meses pagos ficam como eram).
+ * Em branco, fica o que estava; outros encargos do sistema (seguro, por exemplo) continuam.
+ */
+function encargosDaPlanilha(antigo: Contrato | undefined, daPlanilha: Encargo[], pagamentos: Pagamento[], mesHoje: Mes): Encargo[] {
+  if (!antigo) return daPlanilha;
+  if (!daPlanilha.length) return antigo.encargos;
+  const vigentes = encargosVigentes(antigo);
+  const nomes = new Set(daPlanilha.map((e) => normalizarTitulo(e.descricao)));
+  const novos = [
+    ...daPlanilha.map((e) => ({ ...e, id: vigentes.find((a) => normalizarTitulo(a.descricao) === normalizarTitulo(e.descricao))?.id ?? e.id })),
+    ...vigentes.filter((a) => !nomes.has(normalizarTitulo(a.descricao)) && !['condominio', 'iptu'].includes(normalizarTitulo(a.descricao))),
+  ];
+  return pagamentos.some((p) => p.contratoId === antigo.id) ? mesclarEncargos(antigo.encargos, novos, mesHoje) : novos;
+}
+
+/** Mês em que passou a valer o reajuste do último aniversário até hoje (o 1º, se ainda não fez um ano). */
+function ultimoAniversarioAte(c: Contrato, hoje: ISODate): Mes {
+  let k = 1;
+  while (k < 100 && addMeses(c.inicio, 12 * (k + 1)) <= hoje) k++;
+  return mesChave(vencimentoDaParcela(c, 12 * k + 1));
+}
+
 // ---------------- conversões ----------------
 
 class ErroCelula extends Error {}
@@ -118,23 +144,31 @@ const NENHUM = 'nenhum';
 
 const MESES: Record<string, number> = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
 
+const dataExiste = (ano: number, mes: number, dia: number) => {
+  const d = new Date(ano, mes - 1, dia);
+  return d.getFullYear() === ano && d.getMonth() === mes - 1 && d.getDate() === dia;
+};
+
 export function converterData(v: Celula): ISODate | undefined {
   if (v == null || v === '') return undefined;
   if (typeof v === 'number') {
-    if (v > 20000 && v < 80000) return serialParaISO(v);
+    // a partir de 1908 (data de nascimento antiga em célula sem formato de data também vale)
+    if (v > 3000 && v < 80000) return serialParaISO(v);
     throw new ErroCelula(`"${v}" não é uma data`);
   }
   const s = String(v).trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) {
+    if (!dataExiste(Number(m[1]), Number(m[2]), Number(m[3]))) throw new ErroCelula(`a data "${s}" não existe`);
+    return `${m[1]}-${m[2]}-${m[3]}`;
+  }
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
   if (m) {
     const dia = Number(m[1]);
     const mes = Number(m[2]);
     let ano = Number(m[3]);
     if (ano < 100) ano += ano < 70 ? 2000 : 1900;
-    const d = new Date(ano, mes - 1, dia);
-    if (d.getFullYear() !== ano || d.getMonth() !== mes - 1 || d.getDate() !== dia) throw new ErroCelula(`a data "${s}" não existe`);
+    if (!dataExiste(ano, mes, dia)) throw new ErroCelula(`a data "${s}" não existe`);
     return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
   }
   throw new ErroCelula(`"${s}" não é uma data (use dd/mm/aaaa)`);
@@ -148,7 +182,10 @@ export function converterMes(v: Celula): string | undefined {
   }
   const s = String(v).trim().toLowerCase();
   let m = s.match(/^(\d{4})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}`;
+  if (m) {
+    if (Number(m[2]) < 1 || Number(m[2]) > 12) throw new ErroCelula(`mês "${s}" inválido`);
+    return `${m[1]}-${m[2]}`;
+  }
   m = s.match(/^(\d{1,2})[/.-](\d{4}|\d{2})$/);
   if (m) {
     const mes = Number(m[1]);
@@ -158,7 +195,10 @@ export function converterMes(v: Celula): string | undefined {
     return `${ano}-${String(mes).padStart(2, '0')}`;
   }
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
-  if (m) return `${m[3]}-${String(Number(m[2])).padStart(2, '0')}`;
+  if (m) {
+    if (!dataExiste(Number(m[3]), Number(m[2]), Number(m[1]))) throw new ErroCelula(`a data "${s}" não existe`);
+    return `${m[3]}-${String(Number(m[2])).padStart(2, '0')}`;
+  }
   m = s.normalize('NFD').replace(/[̀-ͯ]/g, '').match(/^([a-z]{3})[a-z]*\.?(?:\s*(?:\/|de|-)\s*)?(\d{4}|\d{2})$/);
   if (m && MESES[m[1]]) {
     let ano = Number(m[2]);
@@ -381,6 +421,11 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       const documento = s(v.documento);
       if (documento && !documentoValido(documento)) avisos.push({ aba: aba.nome, linha: l.linha, texto: `CPF/CNPJ ${documento} não confere (dígito verificador). Entrou assim mesmo; corrija depois.` });
       const conjugeCpf = s(v.conjugeCpf);
+      let taxa = n(v.taxaAdministracao);
+      if (taxa != null && (taxa < 0 || taxa > 10000)) {
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `taxa de administração de ${pctTexto(taxa)} está fora do razoável; ficou a taxa padrão do escritório` });
+        taxa = undefined;
+      }
       const endereco = {
         cep: s(v.cep),
         logradouro: s(v.logradouro),
@@ -412,7 +457,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         emergenciaNome: s(v.emergenciaNome),
         emergenciaTelefone: s(v.emergenciaTelefone),
         imovelGarantia: s(v.imovelGarantia),
-        taxaAdministracao: n(v.taxaAdministracao),
+        taxaAdministracao: taxa,
         obs: s(v.obs),
         endereco: Object.values(endereco).some(Boolean) ? endereco : undefined,
         banco:
@@ -640,14 +685,22 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         falha(`índice "${indice}" desconhecido`);
         continue;
       }
-      let garantia: Garantia = GARANTIAS[s(v.garantia) ?? ''] ?? (fiadorIds.length ? 'fiador' : 'nenhuma');
-      if (garantia === 'fiador' && !fiadorIds.length) {
-        avisos.push({ aba: aba.nome, linha: l.linha, texto: 'garantia "Fiador" sem código de fiador; ficou "Sem garantia"' });
-        garantia = 'nenhuma';
+      // percentuais fora do razoável (10 no lugar de 10%, por exemplo, já vira 10%; 1000% é engano)
+      const pctFora = (
+        [
+          ['multa por atraso', n(v.multaAtraso), 10000],
+          ['juros ao mês', n(v.jurosMes), 1000],
+          ['taxa de administração', n(v.taxaAdministracao), 10000],
+        ] as const
+      ).find(([, x, max]) => x != null && (x < 0 || x > max));
+      if (pctFora) {
+        falha(`${pctFora[0]} de ${pctTexto(pctFora[1]!)} está fora do razoável (máximo ${pctTexto(pctFora[2])})`);
+        continue;
       }
-      let encerradoEm = s(v.situacao) === 'Encerrado' ? (s(v.encerradoEm) ?? fim) : s(v.encerradoEm);
-      if (s(v.situacao) === 'Encerrado' && !v.encerradoEm) avisos.push({ aba: aba.nome, linha: l.linha, texto: 'contrato encerrado sem data de encerramento; usei a data de término' });
-      if (encerradoEm && encerradoEm < inicio) encerradoEm = inicio;
+      if (n(v.multaRescisoria) != null && (n(v.multaRescisoria)! < 0 || n(v.multaRescisoria)! > 12)) {
+        falha('multa rescisória é em número de aluguéis, entre 0 e 12');
+        continue;
+      }
       const encargos: Encargo[] = [];
       if (n(v.condominio)) encargos.push({ id: uid('e'), descricao: 'Condomínio', valor: n(v.condominio)! });
       if (n(v.iptu)) encargos.push({ id: uid('e'), descricao: 'IPTU', valor: n(v.iptu)! });
@@ -662,7 +715,22 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       }
       const codigoNaPlanilha = s(v.codigo)!;
       const antigo = idx >= 0 ? contratos[idx] : undefined;
-      const primeiroVencimento = s(v.primeiroVencimento) ?? antigo?.primeiroVencimento ?? primeiroVencimentoPadrao(inicio, dia);
+      // célula em branco num contrato que já existe: fica o que está no sistema (a planilha pode ser antiga)
+      const fiadores = fiadorIds.length ? fiadorIds : (antigo?.fiadorIds ?? []);
+      let garantia: Garantia = GARANTIAS[s(v.garantia) ?? ''] ?? antigo?.garantia ?? (fiadores.length ? 'fiador' : 'nenhuma');
+      if (garantia === 'fiador' && !fiadores.length) {
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: 'garantia "Fiador" sem código de fiador; ficou "Sem garantia"' });
+        garantia = 'nenhuma';
+      }
+      // a planilha encerra contrato, mas não reabre o que foi encerrado no sistema
+      let encerradoEm = s(v.situacao) === 'Encerrado' ? (s(v.encerradoEm) ?? antigo?.encerradoEm ?? fim) : (s(v.encerradoEm) ?? antigo?.encerradoEm);
+      if (s(v.situacao) === 'Encerrado' && !v.encerradoEm && !antigo?.encerradoEm) avisos.push({ aba: aba.nome, linha: l.linha, texto: 'contrato encerrado sem data de encerramento; usei a data de término' });
+      if (s(v.situacao) === 'Ativo' && antigo?.encerradoEm && !s(v.encerradoEm))
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `${codigo} está encerrado no sistema e continua encerrado; para reabrir, use "Desfazer encerramento" no contrato` });
+      if (encerradoEm && encerradoEm < inicio) encerradoEm = inicio;
+      // 1º vencimento: o da planilha; senão o que já estava, se o início e o dia não mudaram
+      const mesmoCalendario = antigo && antigo.inicio === inicio && antigo.diaVencimento === dia;
+      const primeiroVencimento = s(v.primeiroVencimento) ?? (mesmoCalendario ? antigo.primeiroVencimento : primeiroVencimentoPadrao(inicio, dia));
       // aluguéis acertados antes do sistema: o que a planilha diz; senão o que já estava; senão o mês
       // antes do primeiro pagamento da aba Pagamentos; sem pagamento nenhum, até o mês passado
       const primeiroMes = mesChave(primeiroVencimento);
@@ -682,27 +750,28 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         codigo,
         imovelId,
         inquilinoId,
-        fiadorIds,
+        fiadorIds: fiadores,
         finalidade: ((s(v.finalidade) ?? 'Residencial').toLowerCase() as Contrato['finalidade']) || 'residencial',
         inicio,
         prazoMeses,
         fim,
-        aluguel: inicial && inicial !== atualValor ? inicial : atualValor,
+        // contrato que já existe e planilha sem o aluguel inicial: o valor de origem fica (senão os meses pagos mudariam)
+        aluguel: inicial && inicial !== atualValor ? inicial : antigo && !inicial ? antigo.aluguel : atualValor,
         diaVencimento: dia,
         primeiroVencimento,
         indice,
-        reajusteBase: ultimoReajuste,
+        reajusteBase: ultimoReajuste ?? antigo?.reajusteBase,
         emDiaAte,
         garantia,
-        garantiaValor: n(v.garantiaValor),
-        garantiaDetalhe: s(v.garantiaDetalhe),
-        garantiaVence: s(v.garantiaVence),
-        seguroIncendioVence: s(v.seguroIncendioVence),
+        garantiaValor: n(v.garantiaValor) ?? antigo?.garantiaValor,
+        garantiaDetalhe: s(v.garantiaDetalhe) ?? antigo?.garantiaDetalhe,
+        garantiaVence: s(v.garantiaVence) ?? antigo?.garantiaVence,
+        seguroIncendioVence: s(v.seguroIncendioVence) ?? antigo?.seguroIncendioVence,
         multaAtraso: n(v.multaAtraso) ?? antigo?.multaAtraso ?? atual.empresa.multaPadrao,
         jurosMes: n(v.jurosMes) ?? antigo?.jurosMes ?? atual.empresa.jurosPadrao,
         multaRescisoria: n(v.multaRescisoria) ?? antigo?.multaRescisoria ?? 3,
         taxaAdministracao: n(v.taxaAdministracao) ?? antigo?.taxaAdministracao,
-        encargos: encargos.length ? encargos : (antigo?.encargos ?? []),
+        encargos: encargosDaPlanilha(antigo, encargos, pagamentos, mesHoje),
         reajustes: antigo?.reajustes ?? [],
         encerradoEm,
         motivoEncerramento: antigo?.motivoEncerramento,
@@ -712,7 +781,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       };
       // valor de hoje diferente do inicial: registra o reajuste que levou até ele
       if (inicial && inicial !== atualValor) {
-        const aPartirDe = ultimoReajuste ?? (reajusteDaVez(base, hoje)?.aPartirDe || mesChave(vencimentoDaParcela(base, 13)));
+        const aPartirDe = ultimoReajuste ?? ultimoAniversarioAte(base, hoje);
         if (!base.reajustes.some((x) => x.aPartirDe === aPartirDe && x.valorNovo === atualValor)) {
           const rj: Reajuste = {
             id: uid('r'),
@@ -726,6 +795,15 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
           base.reajustes = [...base.reajustes.filter((x) => x.aPartirDe !== aPartirDe), rj].sort((a, b) => a.aPartirDe.localeCompare(b.aPartirDe));
         }
         if (!ultimoReajuste) base.reajusteBase = addMesesChave(aPartirDe, -1);
+      } else if (antigo && !inicial && aluguelVigente(base, mesHoje) !== atualValor) {
+        // só o aluguel atual mudou: vira reajuste a partir do último reajuste informado (ou deste mês)
+        const aPartirDe = ultimoReajuste && ultimoReajuste <= mesHoje ? ultimoReajuste : mesHoje;
+        const anterior = aluguelVigente(base, addMesesChave(aPartirDe, -1));
+        base.reajustes = [
+          ...base.reajustes.filter((x) => x.aPartirDe < aPartirDe),
+          { id: uid('r'), aPartirDe, valorAnterior: anterior, valorNovo: atualValor, indice: `${indice} (planilha)`, percentual: Math.round(((atualValor - anterior) / anterior) * 10000), registradoEm: agora },
+        ];
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `${codigo}: aluguel de ${moeda(anterior)} para ${moeda(atualValor)} registrado como reajuste a partir de ${mesLongo(aPartirDe)} (os meses antes ficam como estavam)` });
       }
       // dois contratos ativos no mesmo imóvel ao mesmo tempo
       const fimNovo = encerradoEm ?? '9999-12-31';
@@ -752,7 +830,10 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
   }
 
   // pagamentos já repassados ao proprietário fora do sistema (viram repasse registrado no fim)
-  const jaRepassados: { contratoId: Id; ref: Mes; data: ISODate }[] = [];
+  const jaRepassados: { contratoId: Id; ref: Mes; data: ISODate; valor: Centavos }[] = [];
+  // cada pagamento que já estava no sistema casa com uma linha só (duas linhas iguais são dois pagamentos)
+  const doSistema = new Set(atual.pagamentos.map((p) => p.id));
+  const casados = new Set<Id>();
   let repassadosPorPadrao = 0;
 
   // ---- pagamentos ----
@@ -774,8 +855,9 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       }
       const valor = n(v.valor)!;
       const multa = n(v.multaJuros) ?? 0;
-      if (!(valor > 0) || multa < 0 || multa > valor) {
-        erros.push({ aba: aba.nome, linha: l.linha, texto: 'valor pago inválido (ou multa maior que o valor)' });
+      const desconto = n(v.desconto) ?? 0;
+      if (!(valor > 0) || multa < 0 || multa > valor || desconto < 0) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: 'valor pago inválido (ou multa maior que o valor, ou desconto negativo)' });
         r.ignorados++;
         continue;
       }
@@ -786,16 +868,37 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         continue;
       }
       const mes = s(v.mes)!;
-      const igual = pagamentos.find((p) => p.contratoId === contratoId && p.ref === mes && p.data === data && p.valor === valor);
+      const c = contratos.find((x) => x.id === contratoId)!;
+      if (numeroDaParcela(c, mes) < 1) {
+        erros.push({
+          aba: aba.nome,
+          linha: l.linha,
+          texto: `o mês ${mesBR(mes)} é antes do 1º vencimento do contrato (${mesBR(mesChave(c.primeiroVencimento))}); use o mês em que o aluguel vence`,
+        });
+        r.ignorados++;
+        continue;
+      }
+      const candidatos = pagamentos.filter((p) => doSistema.has(p.id) && !casados.has(p.id) && p.contratoId === contratoId && p.ref === mes && p.data === data);
+      const igual = candidatos.find((p) => p.valor === valor);
       if (igual) {
+        casados.add(igual.id);
         r.atualizados++;
         continue;
       }
-      const p: Pagamento = { id: uid('pg'), contratoId, ref: mes, data, valor, multa, juros: 0, desconto: 0, forma: s(v.forma) ?? 'Não informada', obs: s(v.obs), criadoEm: agora };
+      // mesmo contrato, mês e dia com outro valor: é correção do valor, não pagamento novo
+      if (candidatos.length === 1) {
+        const antes = candidatos[0];
+        casados.add(antes.id);
+        pagamentos[pagamentos.indexOf(antes)] = { ...antes, valor, multa, desconto, obs: s(v.obs) ?? antes.obs };
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: `pagamento de ${dataBR(data)} corrigido de ${moeda(antes.valor)} para ${moeda(valor)}` });
+        r.atualizados++;
+        continue;
+      }
+      const p: Pagamento = { id: uid('pg'), contratoId, ref: mes, data, valor, multa, juros: 0, desconto, forma: s(v.forma) ?? 'Não informada', obs: s(v.obs), criadoEm: agora };
       pagamentos.push(p);
       // sem dizer nada: pagamento de mês passado já foi repassado (antes do sistema); deste mês, ainda não
       const repassado = s(v.repassado) ? s(v.repassado) === 'Sim' : mesChave(data) < mesHoje;
-      if (repassado) jaRepassados.push({ contratoId, ref: mes, data });
+      if (repassado) jaRepassados.push({ contratoId, ref: mes, data, valor });
       if (repassado && !s(v.repassado)) repassadosPorPadrao++;
       r.novos++;
     }
@@ -820,6 +923,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     pagamentos,
   };
   // o que já foi repassado fora do sistema vira repasse registrado (senão apareceria como devido ao dono)
+  // só a parte de cada pagamento marcado (o líquido dele, sem a taxa), nunca mais do que falta repassar
   const repasses = [...atual.repasses];
   const vistos = new Set<string>();
   for (const r of jaRepassados) {
@@ -828,10 +932,13 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     vistos.add(chave);
     const c = contratos.find((x) => x.id === r.contratoId);
     const parcela = c && parcelaDoMes(semRepasses, c, r.ref, hoje);
-    if (!c || !parcela) continue;
-    const pendente = repasseDaParcela(semRepasses, c, parcela).pendente;
-    const data = jaRepassados.filter((x) => x.contratoId === r.contratoId && x.ref === r.ref).reduce((m, x) => (x.data > m ? x.data : m), r.data);
-    if (pendente > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor: pendente, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
+    if (!c || !parcela || parcela.recebido <= 0) continue;
+    const rp = repasseDaParcela(semRepasses, c, parcela);
+    const doMes = jaRepassados.filter((x) => x.contratoId === r.contratoId && x.ref === r.ref);
+    const marcado = doMes.reduce((t, x) => t + x.valor, 0);
+    const valor = Math.min(rp.pendente, Math.round((rp.aRepassar * marcado) / parcela.recebido));
+    const data = doMes.reduce((m, x) => (x.data > m ? x.data : m), r.data);
+    if (valor > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
   }
   if (repassadosPorPadrao) {
     avisos.push({

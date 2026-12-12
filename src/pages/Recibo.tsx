@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router';
 import { useDb } from '../data/store';
-import { contrato, enderecoCompleto, imovel, parcelaDoMes, pessoa } from '../data/selectors';
+import { contrato, encargosDoMes, enderecoCompleto, imovel, parcelaDoMes, pessoa } from '../data/selectors';
 import { dataBR, dataExtenso, hoje, mesLongo } from '../lib/dates';
 import { moeda } from '../lib/format';
 import { mascaraDocumento } from '../lib/br';
@@ -46,7 +46,7 @@ export function Recibo() {
 
   const quitado = p.saldo <= 0;
   const linhas: [string, number][] = [[`Aluguel de ${mesLongo(p.ref)}`, p.aluguel]];
-  for (const e of c.encargos) linhas.push([e.descricao, e.valor]);
+  for (const e of encargosDoMes(c, p.ref)) linhas.push([e.descricao, e.valor]);
   for (const a of p.avulsos) linhas.push([a.descricao, a.valor]);
   if (p.desconto) linhas.push(['Desconto', -p.desconto]);
   if (p.multaPaga) linhas.push(['Multa por atraso', p.multaPaga]);

@@ -32,7 +32,8 @@ DADOS = {
         {"Imóvel": "IMO-001", "Inquilino": "INQ-001", "Início": "31/02/2026", "Prazo (meses)": 12, "Aluguel atual (R$)": 1000, "Dia do vencimento": 5},
     ],
     "Pagamentos": [
-        {"Contrato": "CON-001", "Mês do aluguel": "08/2026", "Pago em": datetime.datetime(2026, 8, 5), "Valor pago (R$)": 2300},
+        # 1º aluguel (vence em 05/09), pago adiantado na assinatura
+        {"Contrato": "CON-001", "Mês do aluguel": "09/2026", "Pago em": datetime.datetime(2026, 8, 5), "Valor pago (R$)": 2300},
         # contrato que não existe
         {"Contrato": "CON-404", "Mês do aluguel": "08/2026", "Pago em": "05/08/2026", "Valor pago (R$)": 2300},
     ],

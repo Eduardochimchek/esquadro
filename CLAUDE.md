@@ -45,7 +45,10 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - **Pagamento importado e repasse**: coluna "Já repassado ao dono" na aba Pagamentos. Sim (ou em branco e de mês passado) vira `Repasse` com obs "Repassado antes do sistema (planilha)" no valor pendente da parcela; não repassa duas vezes ao subir de novo. Sem isso, todo o histórico apareceria como devido ao proprietário.
 - Primeiro vencimento padrão: mês seguinte ao início, no dia do vencimento (dia 31 vira o último dia do mês).
 - Contrato depois do fim do prazo **continua** (prazo indeterminado) até ser encerrado.
-- Atraso: multa uma vez (padrão 10%) + juros ao mês pró-rata por dia (padrão 1%), sobre o valor em aberto da parcela (`encargosDeAtraso`). Na baixa, o usuário pode tirar ou ajustar.
+- Atraso: multa uma vez (padrão 10%) + juros ao mês pró-rata por dia (padrão 1%), sobre o valor em aberto da parcela (`encargosDeAtraso`). Na baixa, o usuário pode tirar ou ajustar. Depois de pagamento parcial em atraso, a multa já paga é descontada e os juros contam do último pagamento que já levou juros (passe a parcela inteira para `encargosDeAtraso`).
+- **Condomínio e IPTU têm histórico** (`Encargo.aPartirDe`/`ate`): mudar com aluguel já pago vale deste mês em diante (`mesclarEncargos`, em `salvarContrato` e na planilha). Use `encargosDoMes(c, ref)` para um mês e `encargosVigentes(c)` para mostrar hoje; nunca `c.encargos` direto.
+- **Taxa gravada no repasse** (`Repasse.taxaPct`): mudar a taxa do dono ou do contrato depois não reabre mês já repassado nem muda informe antigo.
+- Editar o início de um contrato não pode deixar pagamento antes do 1º vencimento (`salvarContrato` recusa).
 - Reajuste anual no aniversário do contrato; `reajusteBase` guarda o último reajuste feito antes de o contrato entrar no sistema.
 - **Taxa de administração** (regra provisória, confirmar com o Reginaldo): incide sobre aluguel + multa + juros recebidos; condomínio, IPTU e cobranças avulsas positivas passam inteiros ao proprietário.
 - Um imóvel não pode ter dois contratos ativos ao mesmo tempo (`validarContrato`).
@@ -60,6 +63,9 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - `src/planilha/modelo.json` é a fonte única: gera a planilha (`scripts/gerar-modelo.py`), o guia (`scripts/guia-planilha.mjs`), o importador e o exportador. Coluna nova: mude o JSON, rode `npm run modelo` e `npm run guia`, e cubra no teste de ida e volta.
 - Colunas são achadas pelo **título** (a ordem não importa). Linhas de dica e EXEMPLO são ignoradas.
 - Reimportar atualiza em vez de duplicar (casa pelo CPF/CNPJ e pelo código). Erro numa linha deixa só ela de fora; aviso entra.
+- **Célula em branco num contrato que já existe mantém o valor do sistema** (a planilha pode ser antiga). A planilha encerra contrato, mas não reabre o encerrado no sistema. "Aluguel atual" diferente sem o inicial vira reajuste (do "Último reajuste" ou deste mês), nunca reescreve meses pagos.
+- Pagamentos: cada pagamento do sistema casa com uma linha só (duas linhas iguais são dois pagamentos); mesmo contrato, mês e dia com outro valor é correção. Mês antes do 1º vencimento é erro. "Já repassado = Sim" repassa só a parte líquida daquele pagamento. A exportação marca Sim por pagamento, do mais antigo, até o valor já repassado.
+- Percentuais da planilha fora do razoável (multa > 100%, juros > 10%, taxa > 100%) deixam a linha de fora; valor em texto "1.850" é mil oitocentos e cinquenta (`parseMoeda`).
 - **Código igual não basta**: a tela também numera PRO-001, IMO-001, CON-001, igual ao modelo em branco. Só atualiza pelo código se for o mesmo cadastro (pessoa: mesmo nome, sem CPF diferente; imóvel: mesmo nome curto ou mesmo endereço; contrato: mesmo imóvel e inquilino). Se não for, entra como novo com o próximo código livre e um aviso. Quem aponta para uma linha que ficou de fora por erro recebe erro, nunca cai no cadastro antigo de mesmo código.
 - Leitura e escrita de .xlsx sem biblioteca (`lib/zip.ts`, `lib/xlsx.ts`).
 

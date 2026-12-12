@@ -6,7 +6,7 @@ import { useAvisos } from '../Avisos';
 import { useAcoes } from '../Acoes';
 import { getDb, useDb } from '../../data/store';
 import { salvarContrato, type ContratoEntrada } from '../../data/actions';
-import { codigoSugerido, contratoAtualDoImovel, fimDoPrazo, pctTexto, primeiroVencimentoPadrao, taxaDoContrato } from '../../data/selectors';
+import { codigoSugerido, encargosVigentes, contratoAtualDoImovel, fimDoPrazo, pctTexto, primeiroVencimentoPadrao, taxaDoContrato } from '../../data/selectors';
 import { INDICES, type Contrato, type Garantia, type Id } from '../../data/types';
 import { addMeses, addMesesChave, dataBR, hoje, mesChave, mesLongo } from '../../lib/dates';
 import { parseInteiro } from '../../lib/numeros';
@@ -30,7 +30,8 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
   const existente = id ? getDb().contratos.find((c) => c.id === id) : undefined;
   const emp = db.empresa;
   const [c, setC] = useState<Partial<Contrato>>(() => {
-    if (existente) return existente;
+    // no formulário, só os encargos que valem hoje (os trocados ficam no histórico do contrato)
+    if (existente) return { ...existente, encargos: encargosVigentes(existente) };
     const im = imovelId ? getDb().imoveis.find((i) => i.id === imovelId) : undefined;
     return {
       imovelId,

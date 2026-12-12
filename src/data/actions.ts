@@ -1,14 +1,14 @@
 // Casos de uso (escritas). Toda alteração do cadastro passa por aqui: valida a regra, grava com
 // atualizar() e registra a atividade. Componentes não mexem no banco diretamente.
 
-import { agoraISO, dataBR, hoje, mesChave, mesLongo, type ISODate } from '../lib/dates';
+import { addDias, addMeses, agoraISO, dataBR, hoje, mesChave, mesLongo, type ISODate } from '../lib/dates';
 import { moeda, type Centavos } from '../lib/format';
 import { documentoValido, normalizarDocumento } from '../lib/br';
 import { uid } from '../lib/util';
 import { chavePix } from '../lib/pix';
 import { apagarArquivo, apagarTodosArquivos, salvarArquivo } from './arquivos';
 import { atualizar, bancoVazio, getDb, substituirBanco } from './store';
-import { contratoAtivo, fimDoPrazo, imovel, pessoa, primeiroVencimentoPadrao } from './selectors';
+import { contratoAtivo, fimDoPrazo, imovel, mesclarEncargos, parcelaDoMes, pessoa, primeiroVencimentoPadrao, repasseDaParcela } from './selectors';
 import type {
   Atividade,
   CategoriaDocumento,
@@ -58,6 +58,7 @@ export function salvarPessoa(entrada: PessoaEntrada): Pessoa {
   const nome = entrada.nome.trim();
   if (!nome) throw new Error('Informe o nome.');
   if (!entrada.papeis.length) throw new Error('Marque se é proprietário, inquilino ou fiador.');
+  if (entrada.taxaAdministracao != null && (entrada.taxaAdministracao < 0 || entrada.taxaAdministracao > 10000)) throw new Error('Taxa de administração entre 0% e 100%.');
   const documento = entrada.documento ? normalizarDocumento(entrada.documento) : undefined;
   if (documento && !documentoValido(documento)) throw new Error('CPF ou CNPJ com dígito verificador errado. Confira os números.');
   const db = getDb();
@@ -182,6 +183,7 @@ export function validarContrato(db: Database, e: ContratoEntrada): void {
   if (!(e.diaVencimento >= 1 && e.diaVencimento <= 31)) throw new Error('Dia do vencimento entre 1 e 31.');
   if (e.multaAtraso < 0 || e.multaAtraso > 10000) throw new Error('Multa por atraso entre 0% e 100%.');
   if (e.jurosMes < 0 || e.jurosMes > 1000) throw new Error('Juros ao mês entre 0% e 10%.');
+  if (e.taxaAdministracao != null && (e.taxaAdministracao < 0 || e.taxaAdministracao > 10000)) throw new Error('Taxa de administração entre 0% e 100%.');
   if (e.fim && e.fim < e.inicio) throw new Error('O término não pode ser antes do início.');
   if (e.garantia === 'fiador' && e.fiadorIds.length === 0) throw new Error('Garantia por fiador: escolha o fiador (ou troque a garantia).');
   if (e.emDiaAte && !/^\d{4}-\d{2}$/.test(e.emDiaAte)) throw new Error('Mês dos aluguéis já acertados inválido.');
@@ -206,12 +208,21 @@ export function salvarContrato(entrada: ContratoEntrada): Contrato {
     if (outro) throw new Error(`O código ${codigo} já é de outro contrato.`);
   }
   const existente = entrada.id ? db.contratos.find((c) => c.id === entrada.id) : undefined;
+  const primeiroVencimento = entrada.primeiroVencimento || primeiroVencimentoPadrao(entrada.inicio, entrada.diaVencimento);
+  const pagos = existente ? db.pagamentos.filter((p) => p.contratoId === existente.id) : [];
+  // mudar o início não pode esconder aluguel já pago (ele ficaria antes do 1º vencimento)
+  const antesDoInicio = pagos.filter((p) => p.ref < mesChave(primeiroVencimento)).sort((a, b) => a.ref.localeCompare(b.ref))[0];
+  if (antesDoInicio)
+    throw new Error(`Há pagamento do aluguel de ${mesLongo(antesDoInicio.ref)}, antes do 1º vencimento novo (${dataBR(primeiroVencimento)}). Confira o início e o 1º vencimento, ou exclua o pagamento antes.`);
+  // com aluguel já pago, condomínio e IPTU novos valem deste mês em diante (os meses pagos ficam como eram)
+  const encargos = existente && pagos.length ? mesclarEncargos(existente.encargos, entrada.encargos, mesChave(hoje())) : entrada.encargos;
   const c: Contrato = {
     ...entrada,
+    encargos,
     id: existente?.id ?? uid('c'),
     codigo,
     fim: entrada.fim || fimDoPrazo(entrada.inicio, entrada.prazoMeses),
-    primeiroVencimento: entrada.primeiroVencimento || primeiroVencimentoPadrao(entrada.inicio, entrada.diaVencimento),
+    primeiroVencimento,
     reajustes: existente?.reajustes ?? [],
     criadoEm: existente?.criadoEm ?? agoraISO(),
     atualizadoEm: existente ? agoraISO() : undefined,
@@ -262,8 +273,10 @@ export function renovarContrato(id: Id, meses: number): void {
   if (!(meses > 0 && meses <= 120)) throw new Error('Renove por 1 a 120 meses.');
   const c = getDb().contratos.find((x) => x.id === id);
   if (!c) throw new Error('Contrato não encontrado.');
+  if (c.encerradoEm) throw new Error('Contrato encerrado não se renova. Desfaça o encerramento antes, ou faça um contrato novo.');
   const prazoMeses = c.prazoMeses + meses;
-  const fim = fimDoPrazo(c.inicio, prazoMeses);
+  // término combinado diferente do calculado: renova a partir dele
+  const fim = c.fim === fimDoPrazo(c.inicio, c.prazoMeses) ? fimDoPrazo(c.inicio, prazoMeses) : addDias(addMeses(addDias(c.fim, 1), meses), -1);
   atualizar((d) =>
     registrar(
       { ...d, contratos: d.contratos.map((x) => (x.id === id ? { ...x, prazoMeses, fim, atualizadoEm: agoraISO() } : x)) },
@@ -372,6 +385,8 @@ export function restaurarPagamento(p: Pagamento): void {
 export function lancarAvulso(contratoId: Id, ref: Mes, descricao: string, valor: Centavos): void {
   if (!descricao.trim()) throw new Error('Descreva a cobrança (ex.: "IPTU parcela 3", "Conserto do chuveiro").');
   if (!valor) throw new Error('Informe o valor.');
+  if (!getDb().contratos.some((c) => c.id === contratoId)) throw new Error('Contrato não encontrado.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ref)) throw new Error('Mês inválido.');
   atualizar((d) =>
     registrar(
       { ...d, lancamentos: [...d.lancamentos, { id: uid('l'), contratoId, ref, descricao: descricao.trim(), valor, criadoEm: agoraISO() }] },
@@ -393,9 +408,15 @@ export function registrarRepasses(lista: { contratoId: Id; ref: Mes; valor: Cent
   if (lista.some((r) => !(r.valor > 0))) throw new Error('Valor de repasse inválido.');
   const total = lista.reduce((s, r) => s + r.valor, 0);
   const criadoEm = agoraISO();
+  // guarda a taxa da época em cada repasse (a do mês, se ele já teve repasse antes)
+  const taxa = (d: Database, r: { contratoId: Id; ref: Mes }) => {
+    const c = d.contratos.find((x) => x.id === r.contratoId);
+    const parcela = c && parcelaDoMes(d, c, r.ref, hoje());
+    return c && parcela ? repasseDaParcela(d, c, parcela).taxaPct : undefined;
+  };
   atualizar((d) =>
     registrar(
-      { ...d, repasses: [...d.repasses, ...lista.map((r) => ({ ...r, id: uid('rp'), data, obs: limparTexto(obs), criadoEm }))] },
+      { ...d, repasses: [...d.repasses, ...lista.map((r) => ({ ...r, id: uid('rp'), data, taxaPct: taxa(d, r), obs: limparTexto(obs), criadoEm }))] },
       `Repasse de ${moeda(total)} registrado (${lista.length === 1 ? '1 aluguel' : `${lista.length} aluguéis`})`,
       'repasse',
       '/repasses',

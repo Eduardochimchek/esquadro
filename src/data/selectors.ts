@@ -3,7 +3,7 @@
 
 import { addDias, addMeses, addMesesChave, diaDoMes, diffDias, fimMes, mesChave, type ISODate } from '../lib/dates';
 import type { Centavos } from '../lib/format';
-import type { Contrato, Database, Id, Imovel, Lancamento, Mes, Pagamento, Pct, Pessoa, Repasse } from './types';
+import type { Contrato, Database, Encargo, Id, Imovel, Lancamento, Mes, Pagamento, Pct, Pessoa, Repasse } from './types';
 
 // ---------- índice por contrato (calculado uma vez por versão do banco) ----------
 
@@ -104,7 +104,31 @@ export function aluguelVigente(c: Contrato, ref: Mes): Centavos {
   return valor;
 }
 
-export const encargosMensais = (c: Contrato): Centavos => c.encargos.reduce((s, e) => s + e.valor, 0);
+/** Encargo cobrado no mês `ref` (os trocados guardam até quando valeram). */
+export const encargoVale = (e: Encargo, ref: Mes): boolean => (!e.aPartirDe || e.aPartirDe <= ref) && (!e.ate || ref <= e.ate);
+export const encargosDoMes = (c: Contrato, ref: Mes): Encargo[] => c.encargos.filter((e) => encargoVale(e, ref));
+/** Os que valem hoje em diante (os que já foram trocados ficam só no histórico). */
+export const encargosVigentes = (c: Contrato): Encargo[] => c.encargos.filter((e) => !e.ate);
+export const encargosMensais = (c: Contrato, ref?: Mes): Centavos => (ref ? encargosDoMes(c, ref) : encargosVigentes(c)).reduce((s, e) => s + e.valor, 0);
+
+/**
+ * Troca os encargos de um contrato que já tem aluguel pago sem mexer nos meses passados: o que mudou
+ * ou saiu vale até o mês antes de `aPartirDe`; o novo valor (ou encargo novo) vale de `aPartirDe` em diante.
+ */
+export function mesclarEncargos(antigos: Encargo[], novos: Encargo[], aPartirDe: Mes): Encargo[] {
+  const resultado = antigos.filter((e) => e.ate);
+  for (const a of antigos.filter((e) => !e.ate)) {
+    const n = novos.find((x) => x.id === a.id);
+    if (n && n.valor === a.valor && n.descricao === a.descricao) {
+      resultado.push(a);
+      continue;
+    }
+    if (!a.aPartirDe || a.aPartirDe < aPartirDe) resultado.push({ ...a, ate: addMesesChave(aPartirDe, -1) });
+    if (n) resultado.push({ ...n, id: `${a.id}-${aPartirDe}`, aPartirDe: a.aPartirDe && a.aPartirDe >= aPartirDe ? a.aPartirDe : aPartirDe });
+  }
+  for (const n of novos.filter((x) => !antigos.some((a) => a.id === x.id))) resultado.push({ ...n, aPartirDe });
+  return resultado;
+}
 
 export type SituacaoContrato = 'a-iniciar' | 'vigente' | 'vencendo' | 'prazo-vencido' | 'encerrando' | 'encerrado';
 
@@ -173,7 +197,7 @@ export function montarParcela(db: Database, c: Contrato, numero: number, hoje: I
   const vencimento = vencimentoDaParcela(c, numero);
   const ref = mesChave(vencimento);
   const aluguel = aluguelVigente(c, ref);
-  const encargos = encargosMensais(c);
+  const encargos = encargosMensais(c, ref);
   const avulsos = (ix.lancamentos.get(c.id) ?? []).filter((l) => l.ref === ref);
   const avulsosTotal = avulsos.reduce((s, l) => s + l.valor, 0);
   const devido = Math.max(0, aluguel + encargos + avulsosTotal);
@@ -259,11 +283,24 @@ export function parcelaDoMes(db: Database, c: Contrato, ref: Mes, hoje: ISODate)
 }
 
 /** Multa e juros sugeridos para pagar em `data` (multa uma vez, juros simples pro rata die). */
-export function encargosDeAtraso(c: Contrato, p: Pick<Parcela, 'saldo' | 'vencimento'>, data: ISODate) {
+/**
+ * Multa e juros sugeridos para pagar em `data` (multa uma vez, juros simples pro rata die).
+ * Depois de um pagamento parcial em atraso: a multa já paga é descontada da multa sobre o que estava
+ * em aberto no vencimento, e os juros contam só a partir do último pagamento que já levou juros.
+ */
+export function encargosDeAtraso(c: Contrato, p: Pick<Parcela, 'saldo' | 'vencimento'> & Partial<Pick<Parcela, 'pagamentos' | 'devido' | 'multaPaga'>>, data: ISODate) {
   const dias = Math.max(0, diffDias(data, p.vencimento));
   if (dias === 0 || p.saldo <= 0) return { dias: 0, multa: 0, juros: 0 };
-  const multa = aplicarPct(p.saldo, c.multaAtraso);
-  const juros = Math.round((p.saldo * c.jurosMes * dias) / (10000 * 30));
+  const pagamentos = p.pagamentos ?? [];
+  const multaPaga = p.multaPaga ?? 0;
+  let multa = aplicarPct(p.saldo, c.multaAtraso);
+  if (multaPaga > 0 && p.devido != null) {
+    const pagoAteVencer = pagamentos.filter((x) => x.data <= p.vencimento).reduce((s, x) => s + x.valor - x.multa - x.juros + x.desconto, 0);
+    multa = Math.max(0, aplicarPct(Math.max(0, p.devido - pagoAteVencer), c.multaAtraso) - multaPaga);
+  }
+  const inicioJuros = pagamentos.filter((x) => x.juros > 0 && x.data > p.vencimento && x.data <= data).reduce((m, x) => (x.data > m ? x.data : m), p.vencimento);
+  const diasJuros = Math.max(0, diffDias(data, inicioJuros));
+  const juros = Math.round((p.saldo * c.jurosMes * diasJuros) / (10000 * 30));
   return { dias, multa, juros };
 }
 
@@ -332,12 +369,13 @@ export interface RepasseDaParcela {
  * aluguel, multa e juros; condomínio, IPTU e cobranças avulsas positivas são repassados inteiros.
  */
 export function repasseDaParcela(db: Database, c: Contrato, p: Parcela): RepasseDaParcela {
-  const taxaPct = taxaDoContrato(db, c);
+  const repasses = (indice(db).repasses.get(c.id) ?? []).filter((r) => r.ref === p.ref);
+  // mês já repassado guarda a taxa da época (mudar a taxa depois não reabre o repasse)
+  const taxaPct = repasses.find((r) => r.taxaPct != null)?.taxaPct ?? taxaDoContrato(db, c);
   const passaDireto = p.encargos + p.avulsos.filter((a) => a.valor > 0).reduce((s, a) => s + a.valor, 0);
   const repasseDireto = Math.min(p.recebido, passaDireto);
   const taxa = aplicarPct(p.recebido - repasseDireto, taxaPct);
   const aRepassar = p.recebido - taxa;
-  const repasses = (indice(db).repasses.get(c.id) ?? []).filter((r) => r.ref === p.ref);
   const repassado = repasses.reduce((s, r) => s + r.valor, 0);
   return { recebido: p.recebido, repasseDireto, taxa, taxaPct, aRepassar, repassado, pendente: Math.max(0, aRepassar - repassado), repasses };
 }

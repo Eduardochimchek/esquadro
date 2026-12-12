@@ -14,6 +14,7 @@ import {
   situacaoContrato,
   taxaDoContrato,
   repasseDaParcela,
+  encargosVigentes,
 } from '../data/selectors';
 import { addMeses, dataBR, diffDias, fimMes, hoje, mesChave, mesLongo, mesAbrev } from '../lib/dates';
 import { moeda } from '../lib/format';
@@ -196,7 +197,13 @@ export function ContratoDetalhe() {
               </Dado>
               <Dado rotulo="Saída antes do prazo">{c.multaRescisoria} aluguéis, proporcional</Dado>
               <Dado rotulo="Taxa de administração">{pctTexto(taxaDoContrato(db, c))}</Dado>
-              {c.encargos.length > 0 && <Dado rotulo="Cobrado junto">{c.encargos.map((e) => `${e.descricao} ${moeda(e.valor)}`).join(', ')}</Dado>}
+              {encargosVigentes(c).length > 0 && (
+                <Dado rotulo="Cobrado junto">
+                  {encargosVigentes(c)
+                    .map((e) => `${e.descricao} ${moeda(e.valor)}${e.aPartirDe && e.aPartirDe > mesChave(hj) ? ` (a partir de ${mesLongo(e.aPartirDe)})` : ''}`)
+                    .join(', ')}
+                </Dado>
+              )}
               <Dado rotulo="Finalidade">{c.finalidade === 'residencial' ? 'Residencial' : c.finalidade === 'comercial' ? 'Comercial' : 'Temporada'}</Dado>
             </dl>
             {c.obs && <p className="nota" style={{ marginTop: 16 }}>{c.obs}</p>}

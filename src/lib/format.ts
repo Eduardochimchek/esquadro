@@ -46,8 +46,12 @@ export function parseMoeda(entrada: string | number): Centavos {
   if (!s) return 0;
   const negativo = s.startsWith('-');
   s = s.replace(/-/g, '');
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-  else if ((s.match(/\./g) ?? []).length > 1) s = s.replace(/\./g, '');
+  if (s.includes(',') && s.includes('.')) {
+    // os dois: o último é o separador dos centavos (1.850,00 ou 1,850.00)
+    s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (s.includes(',')) s = s.replace(/,(?=.*,)/g, '').replace(',', '.');
+  // só ponto: mais de um, ou um seguido de exatamente 3 dígitos, é milhar (1.850 = mil oitocentos e cinquenta)
+  else if ((s.match(/\./g) ?? []).length > 1 || /^\d{1,3}\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
   const v = Math.round(parseFloat(s) * 100);
   if (!Number.isFinite(v)) return 0;
   return negativo ? -v : v;

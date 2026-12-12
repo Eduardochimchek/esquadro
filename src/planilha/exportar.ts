@@ -4,8 +4,8 @@
 import { mesChave, type ISODate } from '../lib/dates';
 import { mascaraDocumento } from '../lib/br';
 import type { AbaParaGravar, FormatoColuna } from '../lib/xlsx';
-import { aluguelVigente, codigoSugerido, parcelaDoMes, repasseDaParcela } from '../data/selectors';
-import type { Contrato, Database, Imovel, Pagamento, Papel, Pessoa } from '../data/types';
+import { aluguelVigente, codigoSugerido, encargosDoMes, parcelaDoMes, repasseDaParcela } from '../data/selectors';
+import type { Contrato, Database, Id, Imovel, Pagamento, Papel, Pessoa } from '../data/types';
 import { MODELO, type ChaveAba, type ColunaModelo } from './modelo';
 
 /** O sistema aceita texto livre ("Em reforma (telhado)"); a planilha só aceita os itens da lista. */
@@ -153,8 +153,9 @@ function valoresContrato(db: Database, c: Contrato, hoje: ISODate): Record<strin
   const inq = db.pessoas.find((p) => p.id === c.inquilinoId);
   const fiadores = c.fiadorIds.map((id) => db.pessoas.find((p) => p.id === id)?.codigo).filter(Boolean);
   const atual = aluguelVigente(c, mesChave(hoje));
-  const ultimo = c.reajustes.at(-1)?.aPartirDe ?? c.reajusteBase;
-  const encargo = (nome: string) => c.encargos.find((e) => e.descricao.toLowerCase().startsWith(nome))?.valor;
+  // o último reajuste que já vale (um futuro, já registrado, mudaria o valor de hoje na volta)
+  const ultimo = c.reajustes.filter((r) => r.aPartirDe <= mesChave(hoje)).at(-1)?.aPartirDe ?? c.reajusteBase;
+  const encargo = (nome: string) => encargosDoMes(c, mesChave(hoje)).find((e) => e.descricao.toLowerCase().startsWith(nome))?.valor;
   return {
     codigo: c.codigo,
     imovel: im?.codigo,
@@ -191,10 +192,30 @@ function valoresContrato(db: Database, c: Contrato, hoje: ISODate): Record<strin
   };
 }
 
-function valoresPagamento(db: Database, p: Pagamento, hoje: ISODate): Record<string, Valor> {
+/**
+ * Quais pagamentos já foram repassados ao dono: com o mês todo repassado, todos; com repasse parcial,
+ * os mais antigos cuja parte líquida cabe no que foi repassado (a importação refaz o repasse assim).
+ */
+function pagamentosRepassados(db: Database, hoje: ISODate): Set<Id> {
+  const sim = new Set<Id>();
+  for (const c of db.contratos) {
+    for (const ref of new Set(db.pagamentos.filter((p) => p.contratoId === c.id).map((p) => p.ref))) {
+      const parcela = parcelaDoMes(db, c, ref, hoje);
+      if (!parcela || parcela.recebido <= 0) continue;
+      const rp = repasseDaParcela(db, c, parcela);
+      let acumulado = 0;
+      for (const p of [...parcela.pagamentos].sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm))) {
+        acumulado += Math.round((rp.aRepassar * p.valor) / parcela.recebido);
+        if (rp.pendente === 0 || acumulado <= rp.repassado + 1) sim.add(p.id);
+      }
+    }
+  }
+  return sim;
+}
+
+function valoresPagamento(db: Database, p: Pagamento, repassados: Set<Id>): Record<string, Valor> {
   const c = db.contratos.find((x) => x.id === p.contratoId);
-  const parcela = c && parcelaDoMes(db, c, p.ref, hoje);
-  const repassado = c && parcela ? repasseDaParcela(db, c, parcela).pendente === 0 : false;
+  const repassado = repassados.has(p.id);
   const inq = db.pessoas.find((x) => x.id === c?.inquilinoId);
   return {
     contrato: c?.codigo,
@@ -203,6 +224,7 @@ function valoresPagamento(db: Database, p: Pagamento, hoje: ISODate): Record<str
     data: p.data,
     valor: reais(p.valor),
     multaJuros: reais(p.multa + p.juros) || undefined,
+    desconto: reais(p.desconto) || undefined,
     forma: MODELO.listas.forma.includes(p.forma) ? p.forma : undefined,
     repassado: repassado ? 'Sim' : 'Não',
     obs: p.obs,
@@ -210,13 +232,14 @@ function valoresPagamento(db: Database, p: Pagamento, hoje: ISODate): Record<str
 }
 
 export function abasParaExportar(db: Database, hoje: ISODate): AbaParaGravar[] {
+  const repassados = pagamentosRepassados(db, hoje);
   const linhasPorAba: Record<ChaveAba, Record<string, Valor>[]> = {
     proprietarios: db.pessoas.filter((p) => p.papeis.includes('proprietario')).map(valoresPessoa),
     imoveis: db.imoveis.map((i) => valoresImovel(db, i)),
     inquilinos: db.pessoas.filter((p) => p.papeis.includes('inquilino')).map(valoresPessoa),
     fiadores: db.pessoas.filter((p) => p.papeis.includes('fiador')).map(valoresPessoa),
     contratos: [...db.contratos].sort((a, b) => (a.codigo ?? '').localeCompare(b.codigo ?? '')).map((c) => valoresContrato(db, c, hoje)),
-    pagamentos: [...db.pagamentos].sort((a, b) => a.ref.localeCompare(b.ref) || a.data.localeCompare(b.data)).map((p) => valoresPagamento(db, p, hoje)),
+    pagamentos: [...db.pagamentos].sort((a, b) => a.ref.localeCompare(b.ref) || a.data.localeCompare(b.data)).map((p) => valoresPagamento(db, p, repassados)),
   };
   return MODELO.abas.map((aba) => ({
     nome: aba.nome,

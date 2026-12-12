@@ -199,6 +199,7 @@
         { "chave": "data", "titulo": "Pago em", "tipo": "data", "obrigatorio": true, "largura": 12, "dica": "dd/mm/aaaa" },
         { "chave": "valor", "titulo": "Valor pago (R$)", "tipo": "dinheiro", "obrigatorio": true, "largura": 14, "dica": "Tudo o que entrou" },
         { "chave": "multaJuros", "titulo": "Multa e juros (R$)", "tipo": "dinheiro", "largura": 13, "dica": "Parte do valor que foi atraso" },
+        { "chave": "desconto", "titulo": "Desconto dado", "tipo": "dinheiro", "largura": 12, "dica": "Abatimento combinado no mês" },
         { "chave": "forma", "titulo": "Forma", "tipo": "lista", "lista": "forma", "largura": 13 },
         { "chave": "repassado", "titulo": "Já repassado ao dono", "tipo": "lista", "lista": "simNao", "largura": 13, "dica": "Vazio: Sim se for de mês passado" },
         { "chave": "obs", "titulo": "Observações", "tipo": "texto", "largura": 30 }

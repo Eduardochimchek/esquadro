@@ -76,9 +76,11 @@ export function informeDoContrato(db: Database, c: Contrato, ano: number, hoje: 
     for (const p of daParcela) {
       acumulado += p.valor;
       const fracao = Math.min(1, acumulado / parcela.recebido);
+      // arredonda o aluguel e tira os encargos do que de fato entrou, para a soma bater com o dinheiro
+      const aluguel = Math.round(partes.aluguel * fracao);
       const ate: ValoresDoInforme = {
-        aluguel: Math.round(partes.aluguel * fracao),
-        encargos: Math.round(partes.encargos * fracao),
+        aluguel,
+        encargos: Math.min(acumulado, parcela.recebido) - aluguel,
         taxa: Math.round(partes.taxa * fracao),
       };
       if (doAno(p.data)) {

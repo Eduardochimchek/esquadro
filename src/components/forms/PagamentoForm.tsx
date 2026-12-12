@@ -4,7 +4,7 @@ import { Campo, CampoDinheiro } from '../ui';
 import { useAvisos } from '../Avisos';
 import { useDb } from '../../data/store';
 import { registrarPagamento, excluirPagamento, restaurarPagamento } from '../../data/actions';
-import { encargosDeAtraso, parcelaDoMes, pessoa, imovel, pctTexto } from '../../data/selectors';
+import { encargosDeAtraso, encargosDoMes, parcelaDoMes, pessoa, imovel, pctTexto } from '../../data/selectors';
 import { FORMAS_PAGAMENTO, type Id, type Mes } from '../../data/types';
 import { dataBR, hoje, mesLongoTitulo } from '../../lib/dates';
 import { moeda } from '../../lib/format';
@@ -86,7 +86,7 @@ export function PagamentoForm({ contratoId, refMes, aoFechar }: { contratoId: Id
               <td>Aluguel</td>
               <td className="num">{moeda(parcela.aluguel)}</td>
             </tr>
-            {c.encargos.map((x) => (
+            {encargosDoMes(c, parcela.ref).map((x) => (
               <tr key={x.id}>
                 <td>{x.descricao}</td>
                 <td className="num">{moeda(x.valor)}</td>
