@@ -18,10 +18,11 @@ npm run build
 npm run smoke        # ponta a ponta no navegador (precisa de build)
 npm run bateria      # o sistema inteiro pela tela, do banco zerado: cadastros, fotos, pagamento, repasse, cópia, planilha com erros, celular
 npm run carga        # planilha grande (250 contratos, ~1.600 pagamentos): tempo da importação e de cada tela, no computador e no celular lento
+npm run acessibilidade # axe-core (WCAG 2.1 AA) em todas as telas e diálogos, claro/escuro, computador/celular; falha com problema grave
 npm run screenshots  # capturas desktop/celular, claro/escuro; acusa rolagem lateral e erro no console
 npm run modelo       # gera public/modelo-planilha-esquadro.xlsx (Python + openpyxl); --downloads copia para Downloads
 npm run guia         # gera docs/como-preencher-a-planilha.pdf e .png; --downloads copia para Downloads
-npm run verificar    # typecheck + test + build + smoke + bateria (antes de cada commit; o CI roda o mesmo e só publica se passar)
+npm run verificar    # typecheck + test + build + smoke + bateria + acessibilidade (antes de cada commit; o CI roda o mesmo e só publica se passar)
 ```
 
 No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite preview` aberto (trava arquivos).
@@ -71,6 +72,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 - Tokens em `src/styles/tokens.css`; nada de cor solta em componente. Tema escuro tem de funcionar.
 - Cor é informação: vermelho = atraso/erro, âmbar = atenção, verde-veneziana = marca/ação, manilha = só etiquetas de chave e destaque de planilha. Status sempre com rótulo (carimbo).
 - Fonte única: Archivo (larguras condensadas para títulos e números grandes). Sem Inter, sem gradiente, sem glassmorphism, sem grade de cartões ícone+título+texto, sem emoji, sem biblioteca de ícones (use `components/Icone.tsx`), sem Tailwind.
+- **Contraste**: texto pequeno precisa de 4,5:1 (o `npm run acessibilidade` confere). Tela nova ou diálogo novo entra na lista do `scripts/acessibilidade.mjs`.
 - **Celular obrigatório**: confira em 390 px (o `npm run screenshots` acusa rolagem lateral). Diálogos usam `components/Camada.tsx` e viram folha de baixo no celular.
 - A skill `frontend-design` (Anthropic, Apache 2.0) está em `.claude/skills/`. Auditor opcional: `DO_NOT_TRACK=1 npx impeccable detect http://localhost:PORTA/`.
 

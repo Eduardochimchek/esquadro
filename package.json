@@ -17,8 +17,9 @@
     "smoke": "node scripts/smoke.mjs",
     "bateria": "node scripts/bateria.mjs",
     "carga": "node scripts/carga.mjs",
+    "acessibilidade": "node scripts/acessibilidade.mjs",
     "screenshots": "node scripts/screenshots.mjs",
-    "verificar": "npm run typecheck && npm test && npm run build && npm run smoke && npm run bateria"
+    "verificar": "npm run typecheck && npm test && npm run build && npm run smoke && npm run bateria && npm run acessibilidade"
   },
   "engines": {
     "node": ">=22.22.0"
@@ -33,6 +34,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

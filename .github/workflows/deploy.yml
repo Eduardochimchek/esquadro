@@ -49,6 +49,10 @@ jobs:
         run: npm run carga
         env:
           ESQUADRO_BROWSER: chrome
+      - name: Acessibilidade (axe-core, WCAG 2.1 AA, claro e escuro, computador e celular)
+        run: npm run acessibilidade
+        env:
+          ESQUADRO_BROWSER: chrome
       - uses: actions/configure-pages@v6
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v5

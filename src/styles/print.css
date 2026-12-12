@@ -169,8 +169,11 @@
   font-weight: 700;
   font-stretch: 84%;
 }
-.informe__resumo span {
+.informe__resumo dd + dd {
+  margin: 0;
   font-size: 12px;
+  font-weight: 400;
+  font-stretch: 100%;
   color: #5a6866;
 }
 .informe__bloco {

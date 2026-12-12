@@ -42,13 +42,14 @@ export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: I
     <li className="gancho">
       <span className="gancho__prego" />
       <span className="gancho__cordao" />
-      <Link to={`/imoveis/${imovel.id}`} className="etiqueta" aria-label={`${imovel.apelido}: ${e.carimbo ?? 'em dia'}, ${e.quem}`}>
+      <Link to={`/imoveis/${imovel.id}`} className="etiqueta">
         <span className="etiqueta__corpo">
+          <span className="so-leitor">{imovel.apelido}: </span>
           <span className="etiqueta__tipo">{temComplemento ? `${imovel.tipo}, nº ${imovel.endereco.numero ?? ''}` : imovel.tipo}</span>
           <span className="etiqueta__numero">{numeroDaEtiqueta(imovel)}</span>
           <span className="etiqueta__rua">{rua}</span>
           <span className="etiqueta__quem">{e.quem}</span>
-          {e.carimbo && <span className={`etiqueta__carimbo etiqueta__carimbo--${e.nivel}`}>{e.carimbo}</span>}
+          {e.carimbo ? <span className={`etiqueta__carimbo etiqueta__carimbo--${e.nivel}`}>{e.carimbo}</span> : <span className="so-leitor">, em dia</span>}
         </span>
       </Link>
       {e.vago && !imovel.indisponivel && <ChaveDesenho className="chave-pendurada" />}

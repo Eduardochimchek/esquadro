@@ -446,6 +446,10 @@ fieldset.secao > legend {
   background: var(--critico-fundo);
   color: var(--critico);
 }
+.faixa--critico .btn--secundario {
+  border-color: color-mix(in srgb, var(--critico) 45%, transparent);
+  color: var(--critico);
+}
 .nota {
   font-size: 13.5px;
   color: var(--tinta-2);
@@ -1042,17 +1046,18 @@ dialog .aviso {
   background: color-mix(in srgb, var(--manilha) 70%, transparent);
   mix-blend-mode: multiply;
 }
+/* tons fundos de propósito: texto pequeno sobre papel-manilha precisa de 4,5:1 (WCAG AA) */
 .etiqueta__carimbo--critico {
-  color: #a3241a;
+  color: #7d1a12;
 }
 .etiqueta__carimbo--atencao {
-  color: #8a5205;
+  color: #5e3702;
 }
 .etiqueta__carimbo--livre {
-  color: #2f5d50;
+  color: #1f4136;
 }
 .etiqueta__carimbo--mudo {
-  color: #5f5a48;
+  color: #3f3a2c;
 }
 .chave-pendurada {
   width: 34px;

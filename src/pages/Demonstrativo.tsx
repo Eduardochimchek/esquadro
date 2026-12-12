@@ -81,7 +81,7 @@ export function Demonstrativo() {
           {dono.documento && `, ${dono.tipo === 'PJ' ? 'CNPJ' : 'CPF'} ${mascaraDocumento(dono.documento)}`}
         </p>
 
-        <table className="recibo__tabela demonstrativo__tabela">
+        <table className="recibo__tabela demonstrativo__tabela" tabIndex={0} aria-label={`Imóveis de ${dono.nome} em ${mesLongo(ref)}`}>
           <thead>
             <tr>
               <th scope="col">Imóvel e inquilino</th>

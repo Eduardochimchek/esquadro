@@ -126,22 +126,22 @@ function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Em
         <div>
           <dt>Aluguéis recebidos</dt>
           <dd>{moeda(informe.total.aluguel)}</dd>
-          <span>com multa e juros de atraso</span>
+          <dd>com multa e juros de atraso</dd>
         </div>
         <div>
           <dt>Taxa de administração</dt>
           <dd>{moeda(informe.total.taxa)}</dd>
-          <span>paga a esta administradora</span>
+          <dd>paga a esta administradora</dd>
         </div>
         <div>
           <dt>Condomínio e IPTU</dt>
           <dd>{moeda(informe.total.encargos)}</dd>
-          <span>e outros reembolsos do inquilino</span>
+          <dd>e outros reembolsos do inquilino</dd>
         </div>
         <div>
           <dt>Líquido</dt>
           <dd>{moeda(liquido(informe.total))}</dd>
-          <span>recebido menos a taxa</span>
+          <dd>recebido menos a taxa</dd>
         </div>
       </dl>
 
@@ -183,17 +183,17 @@ function FolhaDoInquilino({ empresa, inquilino, informe, hoje: hj }: { empresa: 
         <div>
           <dt>Aluguéis pagos</dt>
           <dd>{moeda(informe.total.aluguel)}</dd>
-          <span>com multa e juros de atraso</span>
+          <dd>com multa e juros de atraso</dd>
         </div>
         <div>
           <dt>Condomínio e IPTU</dt>
           <dd>{moeda(informe.total.encargos)}</dd>
-          <span>e outros cobrados com o aluguel</span>
+          <dd>e outros cobrados com o aluguel</dd>
         </div>
         <div>
           <dt>Total pago</dt>
           <dd>{moeda(pago(informe.total))}</dd>
-          <span>no ano</span>
+          <dd>no ano</dd>
         </div>
       </dl>
 
