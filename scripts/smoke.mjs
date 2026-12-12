@@ -1,43 +1,27 @@
 // Teste de ponta a ponta no navegador (precisa de build antes: npm run build && npm run smoke).
 // Fluxo: primeiro acesso, dados de exemplo, receber aluguel atrasado, recibo, baixar o cadastro
 // em Excel, zerar o banco e importar a planilha de volta (tem de voltar tudo, sem duplicar).
-import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { abrirNavegador } from './browser.mjs';
+import { subirPreview } from './servidor.mjs';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORTA = Number(process.env.PORTA ?? 4332);
 const URL_BASE = `http://localhost:${PORTA}/`;
 
-const servidor = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', 'preview', '--port', String(PORTA), '--strictPort'], {
-  cwd: raiz,
-  stdio: 'ignore',
-  shell: process.platform === 'win32',
-});
+let servidor;
 
 const passo = (t) => console.log(`ok  ${t}`);
 function conferir(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-async function esperarServidor() {
-  for (let i = 0; i < 160; i++) {
-    try {
-      if ((await fetch(URL_BASE)).ok) return;
-    } catch {
-      /* subindo */
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error('vite preview não respondeu');
-}
-
 const erros = [];
 try {
-  await esperarServidor();
+  servidor = await subirPreview(PORTA);
   const navegador = await abrirNavegador();
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-BR', acceptDownloads: true });
   const pagina = await contexto.newPage();
@@ -110,8 +94,7 @@ try {
 
   await navegador.close();
 } finally {
-  servidor.kill();
-  if (process.platform === 'win32' && servidor.pid) spawn('taskkill', ['/pid', String(servidor.pid), '/T', '/F'], { stdio: 'ignore' });
+  servidor?.parar();
 }
 
 if (erros.length) {

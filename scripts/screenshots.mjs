@@ -1,11 +1,11 @@
 // Capturas de tela do Esquadro (desktop e celular, claro e escuro) em docs/screenshots.
 // Uso: npm run build && npm run screenshots   (filtrar: node scripts/screenshots.mjs inicio alugueis)
 // Também confere: erro no console e rolagem horizontal da página em 390 px.
-import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { abrirNavegador } from './browser.mjs';
+import { subirPreview } from './servidor.mjs';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const saida = path.join(raiz, 'docs', 'screenshots');
@@ -16,23 +16,7 @@ const quer = (n) => so.length === 0 || so.some((s) => n.includes(s));
 
 await mkdir(saida, { recursive: true });
 
-const servidor = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', 'preview', '--port', String(PORTA), '--strictPort'], {
-  cwd: raiz,
-  stdio: 'ignore',
-  shell: process.platform === 'win32',
-});
-
-async function esperarServidor() {
-  for (let i = 0; i < 160; i++) {
-    try {
-      if ((await fetch(URL_BASE)).ok) return;
-    } catch {
-      /* subindo */
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error('vite preview não respondeu');
-}
+let servidor;
 
 const telas = [
   { nome: 'inicio', rota: '#/' },
@@ -120,7 +104,7 @@ async function guardarDocumentos(pagina) {
 }
 
 try {
-  await esperarServidor();
+  servidor = await subirPreview(PORTA);
   const navegador = await abrirNavegador();
 
   for (const [modo, viewport] of [
@@ -191,8 +175,7 @@ try {
   }
   await navegador.close();
 } finally {
-  servidor.kill();
-  if (process.platform === 'win32' && servidor.pid) spawn('taskkill', ['/pid', String(servidor.pid), '/T', '/F'], { stdio: 'ignore' });
+  servidor?.parar();
 }
 
 if (problemas.length) {

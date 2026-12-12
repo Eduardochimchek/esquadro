@@ -1,5 +1,5 @@
 # CI + publicação no GitHub Pages.
-# Todo push na main: typecheck, testes, build e publicação.
+# Todo push na main: auditoria, typecheck, testes, build, smoke e bateria no navegador; só publica se tudo passar.
 # Pull requests: só verificação (sem deploy).
 name: CI e publicação
 
@@ -34,6 +34,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # ponta a ponta no Chrome que já vem no runner (sem baixar navegador)
+      - name: Smoke (exemplo, pagamento, recibo, planilha de ida e volta)
+        run: npm run smoke
+        env:
+          ESQUADRO_BROWSER: chrome
+      - name: openpyxl para a planilha de teste da bateria
+        run: sudo apt-get install -y python3-openpyxl
+      - name: Bateria (o sistema inteiro pela tela, do banco zerado)
+        run: npm run bateria
+        env:
+          ESQUADRO_BROWSER: chrome
       - uses: actions/configure-pages@v6
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v5

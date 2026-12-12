@@ -15,8 +15,9 @@
     "modelo": "python scripts/gerar-modelo.py",
     "guia": "node scripts/guia-planilha.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "bateria": "node scripts/bateria.mjs",
     "screenshots": "node scripts/screenshots.mjs",
-    "verificar": "npm run typecheck && npm test && npm run build && npm run smoke"
+    "verificar": "npm run typecheck && npm test && npm run build && npm run smoke && npm run bateria"
   },
   "engines": {
     "node": ">=22.22.0"

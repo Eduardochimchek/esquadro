@@ -1,9 +1,9 @@
 // Abre o navegador já instalado na máquina (Edge ou Chrome) via playwright-core,
-// sem baixar navegadores. Usado pelos scripts de ícones e de capturas de tela.
+// sem baixar navegadores. Usado pela bateria, pelo smoke e pelas capturas de tela.
 import { chromium } from 'playwright-core';
 
 export async function abrirNavegador() {
-  const canais = [process.env.PRUMO_BROWSER, 'msedge', 'chrome'].filter(Boolean);
+  const canais = [process.env.ESQUADRO_BROWSER, 'msedge', 'chrome'].filter(Boolean);
   let ultimoErro;
   for (const channel of canais) {
     try {
@@ -12,5 +12,5 @@ export async function abrirNavegador() {
       ultimoErro = e;
     }
   }
-  throw new Error(`Não encontrei Edge nem Chrome instalados. Defina PRUMO_BROWSER. Detalhe: ${ultimoErro?.message}`);
+  throw new Error(`Não encontrei Edge nem Chrome instalados. Defina ESQUADRO_BROWSER (msedge ou chrome). Detalhe: ${ultimoErro?.message}`);
 }

@@ -16,10 +16,11 @@ npm run typecheck
 npm test             # vitest
 npm run build
 npm run smoke        # ponta a ponta no navegador (precisa de build)
+npm run bateria      # o sistema inteiro pela tela, do banco zerado: cadastros, fotos, pagamento, repasse, cópia, planilha com erros, celular
 npm run screenshots  # capturas desktop/celular, claro/escuro; acusa rolagem lateral e erro no console
 npm run modelo       # gera public/modelo-planilha-esquadro.xlsx (Python + openpyxl); --downloads copia para Downloads
 npm run guia         # gera docs/como-preencher-a-planilha.pdf e .png; --downloads copia para Downloads
-npm run verificar    # typecheck + test + build + smoke (antes de cada commit)
+npm run verificar    # typecheck + test + build + smoke + bateria (antes de cada commit; o CI roda o mesmo e só publica se passar)
 ```
 
 No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite preview` aberto (trava arquivos).
@@ -53,7 +54,8 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 ### Planilha
 - `src/planilha/modelo.json` é a fonte única: gera a planilha (`scripts/gerar-modelo.py`), o guia (`scripts/guia-planilha.mjs`), o importador e o exportador. Coluna nova: mude o JSON, rode `npm run modelo` e `npm run guia`, e cubra no teste de ida e volta.
 - Colunas são achadas pelo **título** (a ordem não importa). Linhas de dica e EXEMPLO são ignoradas.
-- Reimportar atualiza em vez de duplicar (casa pelo código e pelo CPF/CNPJ). Erro numa linha deixa só ela de fora; aviso entra.
+- Reimportar atualiza em vez de duplicar (casa pelo CPF/CNPJ e pelo código). Erro numa linha deixa só ela de fora; aviso entra.
+- **Código igual não basta**: a tela também numera PRO-001, IMO-001, CON-001, igual ao modelo em branco. Só atualiza pelo código se for o mesmo cadastro (pessoa: mesmo nome, sem CPF diferente; imóvel: mesmo nome curto ou mesmo endereço; contrato: mesmo imóvel e inquilino). Se não for, entra como novo com o próximo código livre e um aviso. Quem aponta para uma linha que ficou de fora por erro recebe erro, nunca cai no cadastro antigo de mesmo código.
 - Leitura e escrita de .xlsx sem biblioteca (`lib/zip.ts`, `lib/xlsx.ts`).
 
 ### Segurança e privacidade
@@ -71,7 +73,8 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 ### Qualidade e git
 - `npm run verificar` verde antes de commitar.
 - **Mudou qualquer coisa no front (tela, CSS, texto da interface, componente)? Atualize os prints do README no mesmo commit**: rode `npm run build && npm run screenshots`, olhe as imagens (desktop e celular, claro e escuro) e commite as capturas que o README usa. Tela nova ou mudança grande: acrescente a captura no README e libere o arquivo no `.gitignore` (lista `!docs/screenshots/...`). Captura que precisar de dado (foto, documento) entra no roteiro de `scripts/screenshots.mjs`, nunca com dado real.
-- Lógica nova em `src/lib`, `src/data` ou `src/planilha` ganha teste. Fluxo novo importante ganha passo no `scripts/smoke.mjs`.
+- Lógica nova em `src/lib`, `src/data` ou `src/planilha` ganha teste. Fluxo novo importante ganha etapa no `scripts/bateria.mjs` (datas relativas a hoje; serviço de fora, como CEP e Banco Central, vai em `etapaDaInternet`, que só avisa).
+- Os testes no navegador sobem o `vite preview` por `scripts/servidor.mjs` (node direto, sem npx, para não deixar servidor órfão) e usam o Edge ou o Chrome da máquina (`ESQUADRO_BROWSER=chrome` força um).
 - Commits pequenos, em português, no imperativo.
 - Repositório: [github.com/Eduardochimchek/esquadro](https://github.com/Eduardochimchek/esquadro). Push na `main` publica a demonstração no GitHub Pages ([eduardochimchek.github.io/esquadro](https://eduardochimchek.github.io/esquadro/)) depois do CI; não quebre a demonstração.
 
