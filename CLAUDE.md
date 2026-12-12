@@ -1,0 +1,101 @@
+# CLAUDE.md do Esquadro
+
+Guia para quem for evoluir este repositório (Claude Code ou pessoa). Leia antes de mexer e mantenha atualizado.
+
+## O que é
+
+Sistema de **administração de aluguéis** para um escritório pequeno (imobiliária de um administrador só). Dono do pedido: **Reginaldo Jeronimo** (sem acento), que vai administrar os imóveis de um cliente. Mantido pelo filho dele. É **separado do Prumo** (`../prumo`): não mexa no Prumo por causa deste projeto.
+
+Estado: V1 local-first (dados no navegador), começa com o banco **zerado**. Não há servidor nem login.
+
+## Comandos
+
+```bash
+npm run dev          # http://localhost:5174
+npm run typecheck
+npm test             # vitest
+npm run build
+npm run smoke        # ponta a ponta no navegador (precisa de build)
+npm run screenshots  # capturas desktop/celular, claro/escuro; acusa rolagem lateral e erro no console
+npm run modelo       # gera public/modelo-planilha-esquadro.xlsx (Python + openpyxl); --downloads copia para Downloads
+npm run guia         # gera docs/como-preencher-a-planilha.pdf e .png; --downloads copia para Downloads
+npm run verificar    # typecheck + test + build + smoke (antes de cada commit)
+```
+
+No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite preview` aberto (trava arquivos).
+
+## Regras (obrigatórias)
+
+### Idioma e texto
+- Interface, docs, commits e identificadores em português do Brasil.
+- **Nunca use travessão (—)**. Use vírgula, dois-pontos, ponto ou parênteses; campo vazio é `-`.
+- Texto de gente para gente ("Recebi", "Vence hoje", "Falta digitalizar o contrato"), sem jargão.
+- Nada de dados reais em código, testes ou exemplos: nomes, CPFs e endereços do `exemplo.ts` são inventados.
+
+### Domínio (detalhes e fontes em docs/DOMINIO.md)
+- **Dinheiro em centavos inteiros**; formate só na borda com `moeda()`.
+- **Percentual em centésimos de ponto**: 10% = 1000, 1% = 100 (`Pct`). Use `aplicarPct`, `pctTexto`, `parsePct`.
+- **Datas de negócio `YYYY-MM-DD`**, mês de referência `YYYY-MM`. Use `lib/dates.ts`; nunca `new Date('2026-11-09')`.
+- **CNPJ pode ser alfanumérico** (`normalizarDocumento`, `documentoValido`). Mostre CPF em lista com `documentoProtegido`.
+- **Parcelas são derivadas** do contrato (`parcelasDoContrato`, `montarParcela`); só gravamos fatos: contrato, pagamento, reajuste, avulso, repasse, documento. Status (`pago`, `atrasado`, `hoje`, `parcial`, `aberto`) e alertas são derivados, nunca gravados.
+- Primeiro vencimento padrão: mês seguinte ao início, no dia do vencimento (dia 31 vira o último dia do mês).
+- Contrato depois do fim do prazo **continua** (prazo indeterminado) até ser encerrado.
+- Atraso: multa uma vez (padrão 10%) + juros ao mês pró-rata por dia (padrão 1%), sobre o valor em aberto da parcela (`encargosDeAtraso`). Na baixa, o usuário pode tirar ou ajustar.
+- Reajuste anual no aniversário do contrato; `reajusteBase` guarda o último reajuste feito antes de o contrato entrar no sistema.
+- **Taxa de administração** (regra provisória, confirmar com o Reginaldo): incide sobre aluguel + multa + juros recebidos; condomínio, IPTU e cobranças avulsas positivas passam inteiros ao proprietário.
+- Um imóvel não pode ter dois contratos ativos ao mesmo tempo (`validarContrato`).
+- Toda escrita passa por `src/data/actions.ts` (valida, grava com `atualizar()`, registra atividade). Componentes não alteram o banco.
+- Leituras derivadas em `src/data/selectors.ts`, puras. O índice dos seletores é guardado por **identidade** do objeto do banco (WeakMap): nunca mute o banco no lugar.
+- Mudou o formato do banco? Incremente `VERSAO_BANCO` e trate em `normalizar()`.
+- Arquivos (contratos, fotos) vão para o IndexedDB (`data/arquivos.ts`) com o id do `Documento`. Fotos são reduzidas antes (`lib/imagem.ts`).
+- Dados de exemplo (`data/exemplo.ts`): determinísticos e relativos a hoje (gerador com semente; nada de `Math.random`).
+
+### Planilha
+- `src/planilha/modelo.json` é a fonte única: gera a planilha (`scripts/gerar-modelo.py`), o guia (`scripts/guia-planilha.mjs`), o importador e o exportador. Coluna nova: mude o JSON, rode `npm run modelo` e `npm run guia`, e cubra no teste de ida e volta.
+- Colunas são achadas pelo **título** (a ordem não importa). Linhas de dica e EXEMPLO são ignoradas.
+- Reimportar atualiza em vez de duplicar (casa pelo código e pelo CPF/CNPJ). Erro numa linha deixa só ela de fora; aviso entra.
+- Leitura e escrita de .xlsx sem biblioteca (`lib/zip.ts`, `lib/xlsx.ts`).
+
+### Segurança e privacidade
+- Nada de `innerHTML`, `dangerouslySetInnerHTML`, `eval`, script inline ou CDN (a CSP do build bloqueia). Domínio externo novo: `connect-src` em `vite.config.ts`.
+- Hoje só conversa com BrasilAPI (CEP, CNPJ) e Banco Central (índices). WhatsApp é só link `wa.me` aberto pelo usuário.
+- Dados pessoais (CPF, RG, renda, documentos) ficam só no navegador. Exclusão de pessoa não apaga contrato (histórico).
+
+### Design (docs/DESIGN.md)
+- Tokens em `src/styles/tokens.css`; nada de cor solta em componente. Tema escuro tem de funcionar.
+- Cor é informação: vermelho = atraso/erro, âmbar = atenção, verde-veneziana = marca/ação, manilha = só etiquetas de chave e destaque de planilha. Status sempre com rótulo (carimbo).
+- Fonte única: Archivo (larguras condensadas para títulos e números grandes). Sem Inter, sem gradiente, sem glassmorphism, sem grade de cartões ícone+título+texto, sem emoji, sem biblioteca de ícones (use `components/Icone.tsx`), sem Tailwind.
+- **Celular obrigatório**: confira em 390 px (o `npm run screenshots` acusa rolagem lateral). Diálogos usam `components/Camada.tsx` e viram folha de baixo no celular.
+- A skill `frontend-design` (Anthropic, Apache 2.0) está em `.claude/skills/`. Auditor opcional: `DO_NOT_TRACK=1 npx impeccable detect http://localhost:PORTA/`.
+
+### Qualidade e git
+- `npm run verificar` verde antes de commitar. Mudança visual: `npm run screenshots` e olhe as imagens.
+- Lógica nova em `src/lib`, `src/data` ou `src/planilha` ganha teste. Fluxo novo importante ganha passo no `scripts/smoke.mjs`.
+- Commits pequenos, em português, no imperativo.
+- **Publicar no GitHub (criar repositório, push, Pages) só com confirmação do Eduardo.**
+
+## Mapa do código
+
+| Onde | O quê |
+|---|---|
+| `src/data/types.ts` | Modelo de domínio |
+| `src/data/store.ts` | Banco no localStorage, `useDb()` |
+| `src/data/arquivos.ts` | Arquivos no IndexedDB, `useArquivoUrl()` |
+| `src/data/actions.ts` | Escritas (casos de uso) e trilha de atividade |
+| `src/data/selectors.ts` | Parcelas, status, situação de contrato e imóvel, reajuste, repasse, resumo do mês, alertas |
+| `src/data/backup.ts` | Cópia de segurança com arquivos |
+| `src/data/exemplo.ts` | Dados de exemplo |
+| `src/planilha/` | Modelo, importação e exportação da planilha |
+| `src/services/indices.ts` | IGP-M, IPCA, INPC acumulados em 12 meses (Banco Central, SGS) |
+| `src/lib/cobranca.ts` | Mensagens e links do WhatsApp |
+| `src/components/QuadroChaves.tsx` | O quadro de chaves (uma etiqueta por imóvel) |
+| `src/components/Galeria.tsx` | Carrossel de fotos do imóvel |
+| `src/components/Pasta.tsx` | Pasta de documentos (inquilino, contrato, imóvel) |
+| `src/components/Acoes.tsx` | Central de diálogos (`abrir({ tipo })`) e `confirmar()` |
+| `src/pages/` | Uma tela por rota; `Recibo` e `Demonstrativo` são para imprimir |
+
+## Pendências a confirmar com o Reginaldo
+
+1. Regra da taxa de administração (sobre o quê incide; se há taxa da primeira locação).
+2. Cores e nome do produto (hoje "Esquadro", verde-veneziana e papel-manilha).
+3. Se quer boleto/PIX gerado pelo sistema, régua de cobrança e um servidor (para usar em mais de um computador).

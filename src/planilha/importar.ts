@@ -1,0 +1,706 @@
+// Importação da planilha do Excel para o cadastro.
+//
+// 1. lerPlanilha(): acha cada aba pelo nome, a linha de títulos (a ordem das colunas não importa)
+//    e as linhas preenchidas (ignora a linha de dicas, a de EXEMPLO e linhas só com o código).
+// 2. planejarImportacao(): converte e confere tudo, sem gravar. Devolve o banco novo, o resumo,
+//    os erros (linhas que ficam de fora) e os avisos (entram, mas vale conferir).
+// Reimportar a mesma planilha atualiza em vez de duplicar: casa pelo código e pelo CPF/CNPJ.
+
+import { addMesesChave, mesChave, type ISODate } from '../lib/dates';
+import { parseMoeda, type Centavos } from '../lib/format';
+import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDigitos } from '../lib/br';
+import { parsePct } from '../lib/numeros';
+import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
+import { uid } from '../lib/util';
+import { fimDoPrazo, primeiroVencimentoPadrao, reajusteDaVez, vencimentoDaParcela } from '../data/selectors';
+import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
+import { INDICES } from '../data/types';
+import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
+
+export interface LinhaPlanilha {
+  /** número da linha no Excel (1 = primeira) */
+  linha: number;
+  valores: Record<string, Celula>;
+}
+
+export interface Leitura {
+  abas: Partial<Record<ChaveAba, LinhaPlanilha[]>>;
+  /** abas do modelo que não estavam no arquivo */
+  faltando: string[];
+}
+
+export interface Problema {
+  aba: string;
+  linha?: number;
+  texto: string;
+}
+
+export interface ResumoAba {
+  aba: string;
+  novos: number;
+  atualizados: number;
+  ignorados: number;
+}
+
+export interface PlanoImportacao {
+  db: Database;
+  resumo: ResumoAba[];
+  erros: Problema[];
+  avisos: Problema[];
+  total: number;
+}
+
+// ---------------- leitura ----------------
+
+function acharAba(abas: AbaLida[], modelo: AbaModelo): AbaLida | undefined {
+  const alvo = normalizarTitulo(modelo.nome);
+  return abas.find((a) => normalizarTitulo(a.nome) === alvo) ?? abas.find((a) => normalizarTitulo(a.nome).startsWith(alvo.slice(0, 6)));
+}
+
+const textoDe = (c: Celula): string => (c == null ? '' : typeof c === 'string' ? c.trim() : String(c));
+
+export function lerPlanilha(abas: AbaLida[]): Leitura {
+  const leitura: Leitura = { abas: {}, faltando: [] };
+  for (const modelo of MODELO.abas) {
+    const aba = acharAba(abas, modelo);
+    if (!aba) {
+      leitura.faltando.push(modelo.nome);
+      continue;
+    }
+    const titulos = new Map(modelo.colunas.map((c) => [normalizarTitulo(c.titulo), c.chave]));
+    // linha de títulos: a que mais casa com os títulos do modelo, entre as 8 primeiras
+    let melhor = -1;
+    let melhorAcertos = 0;
+    aba.linhas.slice(0, 8).forEach((l, i) => {
+      const acertos = l.filter((c) => titulos.has(normalizarTitulo(textoDe(c)))).length;
+      if (acertos > melhorAcertos) {
+        melhor = i;
+        melhorAcertos = acertos;
+      }
+    });
+    if (melhor < 0 || melhorAcertos < 2) {
+      leitura.faltando.push(`${modelo.nome} (sem a linha de títulos)`);
+      continue;
+    }
+    const mapa = new Map<number, string>();
+    aba.linhas[melhor].forEach((c, i) => {
+      const chave = titulos.get(normalizarTitulo(textoDe(c)));
+      if (chave) mapa.set(i, chave);
+    });
+    const essenciais = modelo.colunas.filter((c) => c.obrigatorio && c.tipo !== 'codigo').map((c) => c.chave);
+    const linhas: LinhaPlanilha[] = [];
+    for (let i = melhor + 1; i < aba.linhas.length; i++) {
+      const bruta = aba.linhas[i] ?? [];
+      const valores: Record<string, Celula> = {};
+      mapa.forEach((chave, col) => {
+        const v = bruta[col];
+        if (v != null && !(typeof v === 'string' && !v.trim())) valores[chave] = v;
+      });
+      const primeira = normalizarTitulo(textoDe(bruta[0] ?? null));
+      if (primeira === 'dica' || primeira === 'exemplo' || primeira.startsWith('como preencher')) continue;
+      if (normalizarTitulo(textoDe(valores.codigo ?? null)) === 'exemplo') continue;
+      // linha vazia ou só com o código pré-preenchido
+      const preenchidas = Object.keys(valores).filter((k) => k !== 'codigo' && !k.endsWith('Nome'));
+      if (!preenchidas.length) continue;
+      if (essenciais.length && !essenciais.some((k) => valores[k] != null)) continue;
+      linhas.push({ linha: i + 1, valores });
+    }
+    leitura.abas[modelo.chave] = linhas;
+  }
+  return leitura;
+}
+
+// ---------------- conversões ----------------
+
+class ErroCelula extends Error {}
+
+const MESES: Record<string, number> = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+
+export function converterData(v: Celula): ISODate | undefined {
+  if (v == null || v === '') return undefined;
+  if (typeof v === 'number') {
+    if (v > 20000 && v < 80000) return serialParaISO(v);
+    throw new ErroCelula(`"${v}" não é uma data`);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (m) {
+    const dia = Number(m[1]);
+    const mes = Number(m[2]);
+    let ano = Number(m[3]);
+    if (ano < 100) ano += ano < 70 ? 2000 : 1900;
+    const d = new Date(ano, mes - 1, dia);
+    if (d.getFullYear() !== ano || d.getMonth() !== mes - 1 || d.getDate() !== dia) throw new ErroCelula(`a data "${s}" não existe`);
+    return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  }
+  throw new ErroCelula(`"${s}" não é uma data (use dd/mm/aaaa)`);
+}
+
+export function converterMes(v: Celula): string | undefined {
+  if (v == null || v === '') return undefined;
+  if (typeof v === 'number') {
+    if (v > 20000 && v < 80000) return serialParaISO(v).slice(0, 7);
+    throw new ErroCelula(`"${v}" não é um mês (use mm/aaaa)`);
+  }
+  const s = String(v).trim().toLowerCase();
+  let m = s.match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{4}|\d{2})$/);
+  if (m) {
+    const mes = Number(m[1]);
+    let ano = Number(m[2]);
+    if (ano < 100) ano += 2000;
+    if (mes < 1 || mes > 12) throw new ErroCelula(`mês "${s}" inválido`);
+    return `${ano}-${String(mes).padStart(2, '0')}`;
+  }
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (m) return `${m[3]}-${String(Number(m[2])).padStart(2, '0')}`;
+  m = s.normalize('NFD').replace(/[̀-ͯ]/g, '').match(/^([a-z]{3})[a-z]*\.?(?:\s*(?:\/|de|-)\s*)?(\d{4}|\d{2})$/);
+  if (m && MESES[m[1]]) {
+    let ano = Number(m[2]);
+    if (ano < 100) ano += 2000;
+    return `${ano}-${String(MESES[m[1]]).padStart(2, '0')}`;
+  }
+  throw new ErroCelula(`"${v}" não é um mês (use mm/aaaa)`);
+}
+
+export function converterDinheiro(v: Celula): Centavos | undefined {
+  if (v == null || v === '') return undefined;
+  if (typeof v === 'number') return Math.round(v * 100);
+  const c = parseMoeda(String(v));
+  if (!c && !/\d/.test(String(v))) throw new ErroCelula(`"${v}" não é um valor em reais`);
+  return c;
+}
+
+/** Percentual na planilha: 10 (ou 10%) -> 1000 centésimos de ponto. */
+export function converterPct(v: Celula): number | undefined {
+  if (v == null || v === '') return undefined;
+  const p = parsePct(typeof v === 'number' ? v : String(v));
+  if (p == null) throw new ErroCelula(`"${v}" não é um percentual`);
+  return p;
+}
+
+function converterNumero(v: Celula, inteiro: boolean): number | undefined {
+  if (v == null || v === '') return undefined;
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  if (!Number.isFinite(n)) throw new ErroCelula(`"${v}" não é um número`);
+  return inteiro ? Math.round(n) : n;
+}
+
+/** CPF/CNPJ: o Excel guarda número e perde o zero da frente; devolvemos o zero. */
+export function converterDocumento(v: Celula): string | undefined {
+  if (v == null || v === '') return undefined;
+  if (typeof v === 'number') {
+    const s = String(Math.round(v));
+    return s.length <= 11 ? s.padStart(11, '0') : s.padStart(14, '0');
+  }
+  const n = normalizarDocumento(String(v));
+  if (/^\d+$/.test(n) && n.length < 11) return n.padStart(11, '0');
+  if (/^\d+$/.test(n) && n.length > 11 && n.length < 14) return n.padStart(14, '0');
+  return n || undefined;
+}
+
+function converterLista(v: Celula, lista: string): string | undefined {
+  if (v == null || v === '') return undefined;
+  const alvo = normalizarTitulo(String(v));
+  const opcoes = MODELO.listas[lista] ?? [];
+  const achou = opcoes.find((o) => normalizarTitulo(o) === alvo) ?? opcoes.find((o) => normalizarTitulo(o).startsWith(alvo) && alvo.length >= 3);
+  if (!achou) throw new ErroCelula(`"${v}" não está na lista (${opcoes.slice(0, 6).join(', ')}${opcoes.length > 6 ? '...' : ''})`);
+  return achou;
+}
+
+type Convertido = Record<string, string | number | undefined>;
+
+function converterLinha(aba: AbaModelo, l: LinhaPlanilha, erros: Problema[]): Convertido | null {
+  const r: Convertido = {};
+  let ok = true;
+  for (const col of aba.colunas) {
+    const v = l.valores[col.chave];
+    try {
+      r[col.chave] = converterCelula(col, v ?? null);
+    } catch (e) {
+      if (!(e instanceof ErroCelula)) throw e;
+      erros.push({ aba: aba.nome, linha: l.linha, texto: `${col.titulo}: ${e.message}` });
+      ok = false;
+    }
+    if (col.obrigatorio && (r[col.chave] == null || r[col.chave] === '') && ok) {
+      erros.push({ aba: aba.nome, linha: l.linha, texto: `falta preencher "${col.titulo}"` });
+      ok = false;
+    }
+  }
+  return ok ? r : null;
+}
+
+function converterCelula(col: ColunaModelo, v: Celula): string | number | undefined {
+  if (v == null || v === '') return undefined;
+  switch (col.tipo) {
+    case 'codigo':
+      return textoDe(v).toUpperCase();
+    case 'texto':
+    case 'ref':
+      return textoDe(v) || undefined;
+    case 'auto':
+      return undefined;
+    case 'lista':
+      return converterLista(v, col.lista ?? '');
+    case 'documento':
+      return converterDocumento(v);
+    case 'telefone': {
+      const d = soDigitos(textoDe(v)).replace(/^55(?=\d{10,11}$)/, '');
+      return d ? mascaraTelefone(d) : undefined;
+    }
+    case 'cep': {
+      const d = typeof v === 'number' ? String(v).padStart(8, '0') : soDigitos(textoDe(v));
+      return d ? mascaraCep(d) : undefined;
+    }
+    case 'data':
+      return converterData(v);
+    case 'mes':
+      return converterMes(v);
+    case 'dinheiro':
+      return converterDinheiro(v);
+    case 'pct':
+      return converterPct(v);
+    case 'inteiro':
+      return converterNumero(v, true);
+    case 'numero':
+      return converterNumero(v, false);
+  }
+}
+
+// ---------------- planejamento ----------------
+
+const s = (v: string | number | undefined): string | undefined => (v == null || v === '' ? undefined : String(v));
+const n = (v: string | number | undefined): number | undefined => (typeof v === 'number' ? v : undefined);
+
+/** Junta mantendo o que já existe quando a célula veio vazia. */
+function mesclar<T extends object>(antigo: T | undefined, novo: Partial<T>): T {
+  const r: Record<string, unknown> = { ...(antigo ?? {}) };
+  for (const [k, v] of Object.entries(novo)) {
+    if (v === undefined) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v) && r[k] && typeof r[k] === 'object') r[k] = mesclar(r[k] as object, v as object);
+    else r[k] = v;
+  }
+  return r as T;
+}
+
+function tipoPessoa(v: string | undefined, doc: string | undefined): 'PF' | 'PJ' {
+  if (v === 'Jurídica') return 'PJ';
+  if (v === 'Física') return 'PF';
+  return doc && doc.length === 14 ? 'PJ' : 'PF';
+}
+
+const GARANTIAS: Record<string, Garantia> = {
+  Fiador: 'fiador',
+  Caução: 'caucao',
+  'Seguro fiança': 'seguro-fianca',
+  'Título de capitalização': 'titulo',
+  'Fiança bancária': 'fianca-bancaria',
+  'Sem garantia': 'nenhuma',
+};
+
+export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISODate): PlanoImportacao {
+  const erros: Problema[] = [];
+  const avisos: Problema[] = [];
+  const resumo: ResumoAba[] = [];
+  const agora = new Date().toISOString();
+
+  const pessoas = [...atual.pessoas];
+  const imoveis = [...atual.imoveis];
+  const contratos = [...atual.contratos];
+  const pagamentos = [...atual.pagamentos];
+
+  // mapas por aba: código da planilha -> id no sistema
+  const codigos: Record<ChaveAba, Map<string, Id>> = {
+    proprietarios: new Map(),
+    imoveis: new Map(),
+    inquilinos: new Map(),
+    fiadores: new Map(),
+    contratos: new Map(),
+    pagamentos: new Map(),
+  };
+
+  const abaDe = (k: ChaveAba) => MODELO.abas.find((a) => a.chave === k)!;
+
+  // ---- pessoas (proprietários, inquilinos, fiadores) ----
+  const papelDaAba: Partial<Record<ChaveAba, Papel>> = { proprietarios: 'proprietario', inquilinos: 'inquilino', fiadores: 'fiador' };
+  for (const chave of ['proprietarios', 'inquilinos', 'fiadores'] as const) {
+    const aba = abaDe(chave);
+    const linhas = leitura.abas[chave] ?? [];
+    const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
+    const papel = papelDaAba[chave]!;
+    const vistos = new Set<string>();
+    for (const l of linhas) {
+      const v = converterLinha(aba, l, erros);
+      if (!v) {
+        r.ignorados++;
+        continue;
+      }
+      const codigo = s(v.codigo)!;
+      if (vistos.has(codigo)) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: `código ${codigo} repetido na aba` });
+        r.ignorados++;
+        continue;
+      }
+      vistos.add(codigo);
+      const documento = s(v.documento);
+      if (documento && !documentoValido(documento)) avisos.push({ aba: aba.nome, linha: l.linha, texto: `CPF/CNPJ ${documento} não confere (dígito verificador). Entrou assim mesmo; corrija depois.` });
+      const conjugeCpf = s(v.conjugeCpf);
+      const endereco = {
+        cep: s(v.cep),
+        logradouro: s(v.logradouro),
+        numero: s(v.numero),
+        complemento: s(v.complemento),
+        bairro: s(v.bairro),
+        cidade: s(v.cidade),
+        uf: s(v.uf),
+      };
+      const dados: Partial<Pessoa> = {
+        codigo,
+        nome: s(v.nome),
+        tipo: tipoPessoa(s(v.tipo), documento),
+        documento,
+        rg: s(v.rg),
+        orgaoEmissor: s(v.orgaoEmissor),
+        nascimento: s(v.nascimento),
+        estadoCivil: s(v.estadoCivil),
+        profissao: s(v.profissao),
+        nacionalidade: s(v.nacionalidade),
+        representante: s(v.representante),
+        telefone: s(v.telefone),
+        whatsapp: s(v.whatsapp),
+        email: s(v.email)?.toLowerCase(),
+        renda: n(v.renda),
+        empregador: s(v.empregador),
+        conjugeNome: s(v.conjugeNome),
+        conjugeCpf,
+        emergenciaNome: s(v.emergenciaNome),
+        emergenciaTelefone: s(v.emergenciaTelefone),
+        imovelGarantia: s(v.imovelGarantia),
+        taxaAdministracao: n(v.taxaAdministracao),
+        obs: s(v.obs),
+        endereco: Object.values(endereco).some(Boolean) ? endereco : undefined,
+        banco:
+          v.banco || v.agencia || v.conta || v.pix
+            ? { banco: s(v.banco), agencia: s(v.agencia), conta: s(v.conta), tipoConta: s(v.tipoConta), pix: s(v.pix) }
+            : undefined,
+      };
+      // casa com quem já existe: mesmo CPF/CNPJ, ou mesmo código com o mesmo papel
+      const idx = pessoas.findIndex(
+        (p) => (documento && p.documento === documento) || (p.codigo?.toUpperCase() === codigo && p.papeis.includes(papel)),
+      );
+      if (idx >= 0) {
+        const antigo = pessoas[idx];
+        const novo = mesclar(antigo, { ...dados, codigo: antigo.codigo ?? codigo });
+        novo.papeis = antigo.papeis.includes(papel) ? antigo.papeis : [...antigo.papeis, papel];
+        novo.atualizadoEm = agora;
+        pessoas[idx] = novo;
+        codigos[chave].set(codigo, antigo.id);
+        r.atualizados++;
+      } else {
+        const p: Pessoa = { ...(dados as Pessoa), id: uid('p'), papeis: [papel], criadoEm: agora };
+        pessoas.push(p);
+        codigos[chave].set(codigo, p.id);
+        r.novos++;
+      }
+    }
+    resumo.push(r);
+  }
+
+  /** Acha a pessoa pelo código da aba, CPF/CNPJ ou nome exato. */
+  const acharPessoa = (chave: ChaveAba, papel: Papel, ref: string): Id | undefined => {
+    const t = ref.trim().toUpperCase();
+    const porCodigo = codigos[chave].get(t) ?? pessoas.find((p) => p.codigo?.toUpperCase() === t && p.papeis.includes(papel))?.id;
+    if (porCodigo) return porCodigo;
+    const doc = normalizarDocumento(ref);
+    if (doc.length >= 11) {
+      const p = pessoas.find((x) => x.documento === doc);
+      if (p) return p.id;
+    }
+    const nome = normalizarTitulo(ref);
+    return pessoas.find((x) => normalizarTitulo(x.nome) === nome && x.papeis.includes(papel))?.id;
+  };
+
+  // ---- imóveis ----
+  {
+    const aba = abaDe('imoveis');
+    const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
+    const vistos = new Set<string>();
+    for (const l of leitura.abas.imoveis ?? []) {
+      const v = converterLinha(aba, l, erros);
+      if (!v) {
+        r.ignorados++;
+        continue;
+      }
+      const codigo = s(v.codigo)!;
+      if (vistos.has(codigo)) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: `código ${codigo} repetido na aba` });
+        r.ignorados++;
+        continue;
+      }
+      vistos.add(codigo);
+      const proprietarioId = acharPessoa('proprietarios', 'proprietario', s(v.proprietario)!);
+      if (!proprietarioId) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: `proprietário "${v.proprietario}" não está na aba Proprietários` });
+        r.ignorados++;
+        continue;
+      }
+      const situacao = s(v.situacao);
+      const fin = (s(v.finalidade) ?? 'Residencial').toLowerCase() as Imovel['finalidade'];
+      const dados: Partial<Imovel> = {
+        codigo,
+        proprietarioId,
+        apelido: s(v.apelido),
+        tipo: s(v.tipo),
+        finalidade: fin,
+        endereco: { cep: s(v.cep), logradouro: s(v.logradouro), numero: s(v.numero), complemento: s(v.complemento), bairro: s(v.bairro), cidade: s(v.cidade), uf: s(v.uf) },
+        areaM2: n(v.areaM2),
+        quartos: n(v.quartos),
+        banheiros: n(v.banheiros),
+        vagas: n(v.vagas),
+        matricula: s(v.matricula),
+        inscricaoIptu: s(v.inscricaoIptu),
+        codigoAgua: s(v.codigoAgua),
+        codigoLuz: s(v.codigoLuz),
+        aluguelPedido: n(v.aluguelPedido),
+        condominio: n(v.condominio),
+        iptuAnual: n(v.iptuAnual),
+        indisponivel: situacao && situacao !== 'Disponível' ? situacao : undefined,
+        descricao: s(v.descricao),
+        obs: s(v.obs),
+      };
+      const idx = imoveis.findIndex((i) => i.codigo?.toUpperCase() === codigo);
+      if (idx >= 0) {
+        const novo = mesclar(imoveis[idx], dados);
+        if (!situacao || situacao === 'Disponível') novo.indisponivel = undefined;
+        // mantém o detalhe escrito no sistema ("Em reforma (telhado)") quando a planilha diz o mesmo
+        else if (imoveis[idx].indisponivel?.toLowerCase().startsWith(situacao.toLowerCase())) novo.indisponivel = imoveis[idx].indisponivel;
+        novo.atualizadoEm = agora;
+        imoveis[idx] = novo;
+        codigos.imoveis.set(codigo, novo.id);
+        r.atualizados++;
+      } else {
+        const im = { ...dados, tipo: dados.tipo || 'Casa', id: uid('i'), fotos: [], criadoEm: agora } as Imovel;
+        imoveis.push(im);
+        codigos.imoveis.set(codigo, im.id);
+        r.novos++;
+      }
+    }
+    resumo.push(r);
+  }
+
+  // ---- contratos ----
+  {
+    const aba = abaDe('contratos');
+    const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
+    const vistos = new Set<string>();
+    for (const l of leitura.abas.contratos ?? []) {
+      const v = converterLinha(aba, l, erros);
+      if (!v) {
+        r.ignorados++;
+        continue;
+      }
+      const codigo = s(v.codigo)!;
+      const falha = (texto: string) => {
+        erros.push({ aba: aba.nome, linha: l.linha, texto });
+        r.ignorados++;
+      };
+      if (vistos.has(codigo)) {
+        falha(`código ${codigo} repetido na aba`);
+        continue;
+      }
+      vistos.add(codigo);
+      const refImovel = s(v.imovel)!.toUpperCase();
+      const imovelId = codigos.imoveis.get(refImovel) ?? imoveis.find((i) => i.codigo?.toUpperCase() === refImovel)?.id;
+      if (!imovelId) {
+        falha(`imóvel "${v.imovel}" não está na aba Imóveis`);
+        continue;
+      }
+      const inquilinoId = acharPessoa('inquilinos', 'inquilino', s(v.inquilino)!);
+      if (!inquilinoId) {
+        falha(`inquilino "${v.inquilino}" não está na aba Inquilinos`);
+        continue;
+      }
+      const fiadorIds: Id[] = [];
+      let fiadorRuim = '';
+      for (const parte of (s(v.fiador) ?? '').split(/[,;/]| e /).map((x) => x.trim()).filter(Boolean)) {
+        const id = acharPessoa('fiadores', 'fiador', parte);
+        if (id) fiadorIds.push(id);
+        else fiadorRuim = parte;
+      }
+      if (fiadorRuim) {
+        falha(`fiador "${fiadorRuim}" não está na aba Fiadores`);
+        continue;
+      }
+      const inicio = s(v.inicio)!;
+      const prazoMeses = n(v.prazoMeses)!;
+      if (prazoMeses < 1 || prazoMeses > 600) {
+        falha('prazo em meses deve ficar entre 1 e 600');
+        continue;
+      }
+      const dia = n(v.diaVencimento)!;
+      if (dia < 1 || dia > 31) {
+        falha('dia do vencimento deve ficar entre 1 e 31');
+        continue;
+      }
+      const fim = s(v.fim) ?? fimDoPrazo(inicio, prazoMeses);
+      if (fim < inicio) {
+        falha('o término está antes do início');
+        continue;
+      }
+      const atualValor = n(v.aluguelAtual)!;
+      if (!(atualValor > 0)) {
+        falha('aluguel atual precisa ser maior que zero');
+        continue;
+      }
+      const inicial = n(v.aluguelInicial);
+      const ultimoReajuste = s(v.ultimoReajuste);
+      const indice = (s(v.indice) ?? 'IGP-M') as Indice;
+      if (!INDICES.includes(indice)) {
+        falha(`índice "${indice}" desconhecido`);
+        continue;
+      }
+      let garantia: Garantia = GARANTIAS[s(v.garantia) ?? ''] ?? (fiadorIds.length ? 'fiador' : 'nenhuma');
+      if (garantia === 'fiador' && !fiadorIds.length) {
+        avisos.push({ aba: aba.nome, linha: l.linha, texto: 'garantia "Fiador" sem código de fiador; ficou "Sem garantia"' });
+        garantia = 'nenhuma';
+      }
+      let encerradoEm = s(v.situacao) === 'Encerrado' ? (s(v.encerradoEm) ?? fim) : s(v.encerradoEm);
+      if (s(v.situacao) === 'Encerrado' && !v.encerradoEm) avisos.push({ aba: aba.nome, linha: l.linha, texto: 'contrato encerrado sem data de encerramento; usei a data de término' });
+      if (encerradoEm && encerradoEm < inicio) encerradoEm = inicio;
+      const encargos: Encargo[] = [];
+      if (n(v.condominio)) encargos.push({ id: uid('e'), descricao: 'Condomínio', valor: n(v.condominio)! });
+      if (n(v.iptu)) encargos.push({ id: uid('e'), descricao: 'IPTU', valor: n(v.iptu)! });
+
+      const idx = contratos.findIndex((c) => c.codigo?.toUpperCase() === codigo);
+      const antigo = idx >= 0 ? contratos[idx] : undefined;
+      const primeiroVencimento = s(v.primeiroVencimento) ?? antigo?.primeiroVencimento ?? primeiroVencimentoPadrao(inicio, dia);
+      const base: Contrato = {
+        id: antigo?.id ?? uid('c'),
+        codigo,
+        imovelId,
+        inquilinoId,
+        fiadorIds,
+        finalidade: ((s(v.finalidade) ?? 'Residencial').toLowerCase() as Contrato['finalidade']) || 'residencial',
+        inicio,
+        prazoMeses,
+        fim,
+        aluguel: inicial && inicial !== atualValor ? inicial : atualValor,
+        diaVencimento: dia,
+        primeiroVencimento,
+        indice,
+        reajusteBase: ultimoReajuste,
+        garantia,
+        garantiaValor: n(v.garantiaValor),
+        garantiaDetalhe: s(v.garantiaDetalhe),
+        garantiaVence: s(v.garantiaVence),
+        seguroIncendioVence: s(v.seguroIncendioVence),
+        multaAtraso: n(v.multaAtraso) ?? antigo?.multaAtraso ?? atual.empresa.multaPadrao,
+        jurosMes: n(v.jurosMes) ?? antigo?.jurosMes ?? atual.empresa.jurosPadrao,
+        multaRescisoria: n(v.multaRescisoria) ?? antigo?.multaRescisoria ?? 3,
+        taxaAdministracao: n(v.taxaAdministracao) ?? antigo?.taxaAdministracao,
+        encargos: encargos.length ? encargos : (antigo?.encargos ?? []),
+        reajustes: antigo?.reajustes ?? [],
+        encerradoEm,
+        motivoEncerramento: antigo?.motivoEncerramento,
+        obs: s(v.obs) ?? antigo?.obs,
+        criadoEm: antigo?.criadoEm ?? agora,
+        atualizadoEm: antigo ? agora : undefined,
+      };
+      // valor de hoje diferente do inicial: registra o reajuste que levou até ele
+      if (inicial && inicial !== atualValor) {
+        const aPartirDe = ultimoReajuste ?? (reajusteDaVez(base, hoje)?.aPartirDe || mesChave(vencimentoDaParcela(base, 13)));
+        if (!base.reajustes.some((x) => x.aPartirDe === aPartirDe && x.valorNovo === atualValor)) {
+          const rj: Reajuste = {
+            id: uid('r'),
+            aPartirDe,
+            valorAnterior: inicial,
+            valorNovo: atualValor,
+            indice: `${indice} (planilha)`,
+            percentual: Math.round(((atualValor - inicial) / inicial) * 10000),
+            registradoEm: agora,
+          };
+          base.reajustes = [...base.reajustes.filter((x) => x.aPartirDe !== aPartirDe), rj].sort((a, b) => a.aPartirDe.localeCompare(b.aPartirDe));
+        }
+        if (!ultimoReajuste) base.reajusteBase = addMesesChave(aPartirDe, -1);
+      }
+      // dois contratos ativos no mesmo imóvel ao mesmo tempo
+      const fimNovo = encerradoEm ?? '9999-12-31';
+      const conflito = contratos.find((c) => c.id !== base.id && c.imovelId === imovelId && c.inicio < fimNovo && (c.encerradoEm ?? '9999-12-31') > inicio);
+      if (conflito) {
+        falha(`o imóvel ${refImovel} já tem outro contrato ativo nesse período (${conflito.codigo ?? 'sem código'}); encerre o antigo na planilha`);
+        continue;
+      }
+      if (idx >= 0) {
+        contratos[idx] = base;
+        r.atualizados++;
+      } else {
+        contratos.push(base);
+        r.novos++;
+      }
+      codigos.contratos.set(codigo, base.id);
+      // papéis de quem entrou no contrato
+      pessoas.forEach((p, i) => {
+        if (p.id === inquilinoId && !p.papeis.includes('inquilino')) pessoas[i] = { ...p, papeis: [...p.papeis, 'inquilino'] };
+        if (fiadorIds.includes(p.id) && !p.papeis.includes('fiador')) pessoas[i] = { ...pessoas[i], papeis: [...pessoas[i].papeis, 'fiador'] };
+      });
+    }
+    resumo.push(r);
+  }
+
+  // ---- pagamentos ----
+  {
+    const aba = abaDe('pagamentos');
+    const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
+    for (const l of leitura.abas.pagamentos ?? []) {
+      const v = converterLinha(aba, l, erros);
+      if (!v) {
+        r.ignorados++;
+        continue;
+      }
+      const ref = s(v.contrato)!.toUpperCase();
+      const contratoId = codigos.contratos.get(ref) ?? contratos.find((c) => c.codigo?.toUpperCase() === ref)?.id;
+      if (!contratoId) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: `contrato "${v.contrato}" não está na aba Contratos` });
+        r.ignorados++;
+        continue;
+      }
+      const valor = n(v.valor)!;
+      const multa = n(v.multaJuros) ?? 0;
+      if (!(valor > 0) || multa < 0 || multa > valor) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: 'valor pago inválido (ou multa maior que o valor)' });
+        r.ignorados++;
+        continue;
+      }
+      const data = s(v.data)!;
+      if (data > hoje) {
+        erros.push({ aba: aba.nome, linha: l.linha, texto: 'data do pagamento no futuro' });
+        r.ignorados++;
+        continue;
+      }
+      const mes = s(v.mes)!;
+      const igual = pagamentos.find((p) => p.contratoId === contratoId && p.ref === mes && p.data === data && p.valor === valor);
+      if (igual) {
+        r.atualizados++;
+        continue;
+      }
+      const p: Pagamento = { id: uid('pg'), contratoId, ref: mes, data, valor, multa, juros: 0, desconto: 0, forma: s(v.forma) ?? 'Não informada', obs: s(v.obs), criadoEm: agora };
+      pagamentos.push(p);
+      r.novos++;
+    }
+    resumo.push(r);
+  }
+
+  const total = resumo.reduce((t, x) => t + x.novos + x.atualizados, 0);
+  const db: Database = {
+    ...atual,
+    configurado: true,
+    pessoas,
+    imoveis,
+    contratos,
+    pagamentos,
+  };
+  return { db, resumo, erros, avisos, total };
+}

@@ -1,0 +1,113 @@
+/* Esquadro: tokens. Ver docs/DESIGN.md.
+   Origem das cores: parede caiada (fundo), grafite (texto), verde-veneziana das janelas antigas (marca),
+   papel-manilha das etiquetas de chave e latão das chaves. Só o que pede ação ganha cor de status. */
+
+:root {
+  color-scheme: light;
+
+  --cal: #eef0ec;
+  --cal-2: #e3e8e2;
+  --folha: #fafbf8;
+  --folha-2: #f3f5f1;
+  --tinta: #1f2a2e;
+  --tinta-2: #44524f;
+  --tinta-3: #5a6866;
+  --regua: #cfd6cf;
+  --regua-forte: #a7b2ab;
+
+  --veneziana: #2f5d50;
+  --veneziana-escura: #244a3f;
+  --veneziana-clara: #dbe7e1;
+  --marca-texto: #2f5d50;
+  --primario: #2f5d50;
+  --primario-hover: #244a3f;
+  --primario-texto: #ffffff;
+
+  --manilha: #e8d8a8;
+  --manilha-escura: #cdb983;
+  --manilha-tinta: #3a3320;
+  --latao: #8a6a2a;
+  --latao-claro: #c9a45c;
+
+  --quadro: #2b4a41;
+  --quadro-furo: rgba(8, 20, 16, 0.42);
+
+  --critico: #b42318;
+  --critico-fundo: #fbe9e6;
+  --atencao: #9a5a06;
+  --atencao-fundo: #fbf0d9;
+  --foco: #2f5d50;
+
+  --veu: rgba(24, 34, 32, 0.46);
+  --sombra-camada: 0 28px 64px -24px rgba(16, 28, 24, 0.5), 0 2px 8px rgba(16, 28, 24, 0.12);
+  --sombra-etiqueta: 0 6px 10px -6px rgba(0, 0, 0, 0.55);
+
+  --fonte: 'Archivo Variable', 'Archivo', 'Segoe UI', system-ui, sans-serif;
+  --raio: 6px;
+  --raio-p: 4px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --largura: 1240px;
+  --cabecalho: 60px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --cal: #141a1b;
+    --cal-2: #1b2325;
+    --folha: #1e2729;
+    --folha-2: #232d2f;
+    --tinta: #e5ebe7;
+    --tinta-2: #bac5c0;
+    --tinta-3: #95a29d;
+    --regua: #313d3c;
+    --regua-forte: #4a5856;
+    --veneziana: #3e7a68;
+    --veneziana-escura: #346a5a;
+    --veneziana-clara: #22362f;
+    --marca-texto: #86c0ac;
+    --primario: #3e7a68;
+    --primario-hover: #4a8c78;
+    --manilha: #d8c896;
+    --manilha-escura: #b9a671;
+    --latao: #d1ad66;
+    --latao-claro: #e2c27f;
+    --quadro: #1d332c;
+    --critico: #f2897d;
+    --critico-fundo: #3a1f1c;
+    --atencao: #e9b25c;
+    --atencao-fundo: #36291a;
+    --foco: #86c0ac;
+    --veu: rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --cal: #141a1b;
+  --cal-2: #1b2325;
+  --folha: #1e2729;
+  --folha-2: #232d2f;
+  --tinta: #e5ebe7;
+  --tinta-2: #bac5c0;
+  --tinta-3: #95a29d;
+  --regua: #313d3c;
+  --regua-forte: #4a5856;
+  --veneziana: #3e7a68;
+  --veneziana-escura: #346a5a;
+  --veneziana-clara: #22362f;
+  --marca-texto: #86c0ac;
+  --primario: #3e7a68;
+  --primario-hover: #4a8c78;
+  --manilha: #d8c896;
+  --manilha-escura: #b9a671;
+  --latao: #d1ad66;
+  --latao-claro: #e2c27f;
+  --quadro: #1d332c;
+  --critico: #f2897d;
+  --critico-fundo: #3a1f1c;
+  --atencao: #e9b25c;
+  --atencao-fundo: #36291a;
+  --foco: #86c0ac;
+  --veu: rgba(0, 0, 0, 0.6);
+}

@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.local
+.env
+.env.*
+.DS_Store
+Thumbs.db
+coverage/
+.vite/
+*.log
+.vscode/*
+!.vscode/extensions.json
+
+# capturas: só as usadas no README vão para o git (gere todas com npm run screenshots)
+docs/screenshots/*
+!docs/screenshots/inicio-desktop.png
+!docs/screenshots/inicio-celular.png
+!docs/screenshots/contrato-desktop.png
+!docs/screenshots/alugueis-desktop.png
+!docs/screenshots/imovel-desktop.png
+!docs/screenshots/recibo-desktop.png
+!docs/screenshots/inicio-desktop-escuro.png

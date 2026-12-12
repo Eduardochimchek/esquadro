@@ -1,0 +1,12 @@
+{
+  "name": "Esquadro, administração de aluguéis",
+  "short_name": "Esquadro",
+  "description": "Aluguéis, vencimentos, contratos, reajustes e a pasta de cada inquilino.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef0ec",
+  "theme_color": "#2f5d50",
+  "icons": [{ "src": "icons/esquadro.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

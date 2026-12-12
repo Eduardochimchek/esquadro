@@ -1,0 +1,202 @@
+/* Esqueleto: cabeçalho fixo, faixa de exemplo, conteúdo e barra do celular. */
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topo {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--cal);
+  border-bottom: 1px solid var(--regua);
+}
+.topo__dentro {
+  max-width: var(--largura);
+  margin: 0 auto;
+  height: var(--cabecalho);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--tinta);
+  text-decoration: none;
+}
+.marca__logo {
+  height: 34px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+}
+.marca__simbolo {
+  flex: none;
+}
+.marca__nome {
+  font-weight: 700;
+  font-stretch: 82%;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.topo__nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+}
+.topo__nav a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--tinta-2);
+  text-decoration: none;
+  font-weight: 540;
+  font-size: 14.5px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.topo__nav a:hover {
+  color: var(--tinta);
+}
+.topo__nav a.active {
+  color: var(--tinta);
+  border-bottom-color: var(--veneziana);
+  font-weight: 640;
+}
+
+.topo__acoes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.topo__acoes a.active {
+  background: var(--cal-2);
+  color: var(--tinta);
+}
+
+.faixa-exemplo {
+  max-width: var(--largura);
+  margin: 14px auto 0;
+  padding: 0 24px;
+  width: 100%;
+}
+.faixa--largura {
+  margin: 0;
+}
+
+.conteudo {
+  flex: 1;
+  width: 100%;
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+
+.barra-celular {
+  display: none;
+}
+
+.lista-mais a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  color: var(--tinta);
+  text-decoration: none;
+  font-weight: 560;
+}
+
+/* larguras: tabela larga x cartões no celular */
+.so-estreito,
+.so-celular {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .topo__nav a {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .topo__dentro {
+    gap: 16px;
+  }
+  .marca__nome {
+    max-width: 150px;
+  }
+}
+
+@media (max-width: 920px) {
+  .topo__nav {
+    display: none;
+  }
+  .topo__dentro {
+    padding: 0 16px;
+  }
+  .marca__nome {
+    max-width: 52vw;
+  }
+  .conteudo {
+    padding: 20px 16px calc(96px + env(safe-area-inset-bottom));
+  }
+  .faixa-exemplo {
+    padding: 0 16px;
+  }
+  .barra-celular {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 20;
+    background: var(--folha);
+    border-top: 1px solid var(--regua);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .barra-celular a,
+  .barra-celular button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 2px 7px;
+    min-height: 58px;
+    background: none;
+    border: none;
+    color: var(--tinta-3);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  .barra-celular a.active {
+    color: var(--marca-texto);
+  }
+  .so-largo {
+    display: none;
+  }
+  .so-estreito {
+    display: block;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .so-celular {
+    display: inline-flex;
+  }
+}
