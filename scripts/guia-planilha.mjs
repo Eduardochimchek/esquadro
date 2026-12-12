@@ -46,7 +46,7 @@ const ordem = [
   ['Inquilinos', 'Quem aluga. Códigos INQ-001, INQ-002...'],
   ['Fiadores', 'Só se o contrato tiver fiador. Pode ficar vazia.'],
   ['Contratos', 'Liga tudo: imóvel (IMO-001) + inquilino (INQ-001) + fiador (FIA-001), com datas e valores.'],
-  ['Pagamentos', 'Opcional. Aluguéis já pagos. Contrato antigo: em vez do histórico, use "Aluguéis pagos até" na aba Contratos.'],
+  ['Pagamentos', 'Opcional. Aluguéis já pagos. Contrato antigo: em vez do histórico, use "Aluguéis pagos até" na aba Contratos. "Já repassado ao dono" em branco: Sim nos meses passados.'],
 ];
 
 const abasHtml = modelo.abas

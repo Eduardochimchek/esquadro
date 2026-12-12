@@ -12,7 +12,7 @@ import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDi
 import { parsePct } from '../lib/numeros';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
-import { codigoSugerido, fimDoPrazo, primeiroVencimentoPadrao, reajusteDaVez, vencimentoDaParcela } from '../data/selectors';
+import { codigoSugerido, fimDoPrazo, parcelaDoMes, primeiroVencimentoPadrao, reajusteDaVez, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
 import type { Contrato, Database, Encargo, Garantia, Id, Imovel, Indice, Mes, Pagamento, Papel, Pessoa, Reajuste } from '../data/types';
 import { INDICES } from '../data/types';
 import { MODELO, normalizarTitulo, type AbaModelo, type ChaveAba, type ColunaModelo } from './modelo';
@@ -207,6 +207,8 @@ export function converterDocumento(v: Celula): string | undefined {
 function converterLista(v: Celula, lista: string): string | undefined {
   if (v == null || v === '') return undefined;
   const alvo = normalizarTitulo(String(v));
+  if (lista === 'simNao' && /^(s|x|1|ok)$/.test(alvo)) return 'Sim';
+  if (lista === 'simNao' && /^(n|0)$/.test(alvo)) return 'Não';
   const opcoes = MODELO.listas[lista] ?? [];
   const achou = opcoes.find((o) => normalizarTitulo(o) === alvo) ?? opcoes.find((o) => normalizarTitulo(o).startsWith(alvo) && alvo.length >= 3);
   if (!achou) throw new ErroCelula(`"${v}" não está na lista (${opcoes.slice(0, 6).join(', ')}${opcoes.length > 6 ? '...' : ''})`);
@@ -587,7 +589,9 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       }
       vistos.add(codigo);
       const refImovel = s(v.imovel)!.toUpperCase();
-      const imovelId = codigos.imoveis.get(refImovel) ?? imoveis.find((i) => i.codigo?.toUpperCase() === refImovel)?.id;
+      const porApelido = imoveis.filter((i) => normalizarTitulo(i.apelido) === normalizarTitulo(refImovel));
+      const imovelId =
+        codigos.imoveis.get(refImovel) ?? imoveis.find((i) => i.codigo?.toUpperCase() === refImovel)?.id ?? (porApelido.length === 1 ? porApelido[0].id : undefined);
       if (!imovelId || refDeFora('imoveis', refImovel)) {
         falha(refDeFora('imoveis', refImovel) ?? `imóvel "${v.imovel}" não está na aba Imóveis`);
         continue;
@@ -747,6 +751,10 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     resumo.push(r);
   }
 
+  // pagamentos já repassados ao proprietário fora do sistema (viram repasse registrado no fim)
+  const jaRepassados: { contratoId: Id; ref: Mes; data: ISODate }[] = [];
+  let repassadosPorPadrao = 0;
+
   // ---- pagamentos ----
   {
     const aba = abaDe('pagamentos');
@@ -785,6 +793,10 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       }
       const p: Pagamento = { id: uid('pg'), contratoId, ref: mes, data, valor, multa, juros: 0, desconto: 0, forma: s(v.forma) ?? 'Não informada', obs: s(v.obs), criadoEm: agora };
       pagamentos.push(p);
+      // sem dizer nada: pagamento de mês passado já foi repassado (antes do sistema); deste mês, ainda não
+      const repassado = s(v.repassado) ? s(v.repassado) === 'Sim' : mesChave(data) < mesHoje;
+      if (repassado) jaRepassados.push({ contratoId, ref: mes, data });
+      if (repassado && !s(v.repassado)) repassadosPorPadrao++;
       r.novos++;
     }
     resumo.push(r);
@@ -799,7 +811,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
   }
 
   const total = resumo.reduce((t, x) => t + x.novos + x.atualizados, 0);
-  const db: Database = {
+  const semRepasses: Database = {
     ...atual,
     configurado: true,
     pessoas,
@@ -807,5 +819,26 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     contratos,
     pagamentos,
   };
+  // o que já foi repassado fora do sistema vira repasse registrado (senão apareceria como devido ao dono)
+  const repasses = [...atual.repasses];
+  const vistos = new Set<string>();
+  for (const r of jaRepassados) {
+    const chave = `${r.contratoId}|${r.ref}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const c = contratos.find((x) => x.id === r.contratoId);
+    const parcela = c && parcelaDoMes(semRepasses, c, r.ref, hoje);
+    if (!c || !parcela) continue;
+    const pendente = repasseDaParcela(semRepasses, c, parcela).pendente;
+    const data = jaRepassados.filter((x) => x.contratoId === r.contratoId && x.ref === r.ref).reduce((m, x) => (x.data > m ? x.data : m), r.data);
+    if (pendente > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor: pendente, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
+  }
+  if (repassadosPorPadrao) {
+    avisos.push({
+      aba: abaDe('pagamentos').nome,
+      texto: `${repassadosPorPadrao === 1 ? '1 pagamento de mês passado entrou' : `${repassadosPorPadrao} pagamentos de meses passados entraram`} como já repassados ao proprietário (coluna "Já repassado ao dono" vazia). Se algum não foi, marque Não e suba de novo.`,
+    });
+  }
+  const db: Database = repasses.length === atual.repasses.length ? semRepasses : { ...semRepasses, repasses };
   return { db, resumo, erros, avisos, total };
 }

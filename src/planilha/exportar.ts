@@ -4,7 +4,7 @@
 import { mesChave, type ISODate } from '../lib/dates';
 import { mascaraDocumento } from '../lib/br';
 import type { AbaParaGravar, FormatoColuna } from '../lib/xlsx';
-import { aluguelVigente, codigoSugerido } from '../data/selectors';
+import { aluguelVigente, codigoSugerido, parcelaDoMes, repasseDaParcela } from '../data/selectors';
 import type { Contrato, Database, Imovel, Pagamento, Papel, Pessoa } from '../data/types';
 import { MODELO, type ChaveAba, type ColunaModelo } from './modelo';
 
@@ -191,8 +191,10 @@ function valoresContrato(db: Database, c: Contrato, hoje: ISODate): Record<strin
   };
 }
 
-function valoresPagamento(db: Database, p: Pagamento): Record<string, Valor> {
+function valoresPagamento(db: Database, p: Pagamento, hoje: ISODate): Record<string, Valor> {
   const c = db.contratos.find((x) => x.id === p.contratoId);
+  const parcela = c && parcelaDoMes(db, c, p.ref, hoje);
+  const repassado = c && parcela ? repasseDaParcela(db, c, parcela).pendente === 0 : false;
   const inq = db.pessoas.find((x) => x.id === c?.inquilinoId);
   return {
     contrato: c?.codigo,
@@ -202,6 +204,7 @@ function valoresPagamento(db: Database, p: Pagamento): Record<string, Valor> {
     valor: reais(p.valor),
     multaJuros: reais(p.multa + p.juros) || undefined,
     forma: MODELO.listas.forma.includes(p.forma) ? p.forma : undefined,
+    repassado: repassado ? 'Sim' : 'Não',
     obs: p.obs,
   };
 }
@@ -213,7 +216,7 @@ export function abasParaExportar(db: Database, hoje: ISODate): AbaParaGravar[] {
     inquilinos: db.pessoas.filter((p) => p.papeis.includes('inquilino')).map(valoresPessoa),
     fiadores: db.pessoas.filter((p) => p.papeis.includes('fiador')).map(valoresPessoa),
     contratos: [...db.contratos].sort((a, b) => (a.codigo ?? '').localeCompare(b.codigo ?? '')).map((c) => valoresContrato(db, c, hoje)),
-    pagamentos: [...db.pagamentos].sort((a, b) => a.ref.localeCompare(b.ref) || a.data.localeCompare(b.data)).map((p) => valoresPagamento(db, p)),
+    pagamentos: [...db.pagamentos].sort((a, b) => a.ref.localeCompare(b.ref) || a.data.localeCompare(b.data)).map((p) => valoresPagamento(db, p, hoje)),
   };
   return MODELO.abas.map((aba) => ({
     nome: aba.nome,

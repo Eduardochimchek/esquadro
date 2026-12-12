@@ -1072,6 +1072,14 @@ dialog .aviso {
   color: #fff;
   font-weight: 650;
 }
+.quadro__mais {
+  display: inline-block;
+  margin-top: 14px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
 @media (max-width: 640px) {
   .quadro {
     padding: 14px 10px 18px;

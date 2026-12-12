@@ -489,6 +489,44 @@ describe('aluguéis acertados antes do sistema (emDiaAte)', () => {
   });
 });
 
+describe('pagamentos antigos já repassados ao dono', () => {
+  const pagos = async (repassado: Record<string, string | undefined>) => {
+    const arquivo = planilha({
+      contratos: [{ codigo: 'CON-001', imovel: 'Casa Azul', inquilino: 'Ana Inquilina', inicio: '10/01/2026', prazoMeses: 30, aluguelAtual: 1500, diaVencimento: 10 }],
+      pagamentos: ['10', '11', '12'].map((m) => ({ contrato: 'CON-001', mes: `${m}/2026`, data: `10/${m}/2026`, valor: 1500, repassado: repassado[m] ?? null })),
+    });
+    const plano = planejarImportacao(base(), lerPlanilha(await lerXlsx(arquivo)), HOJE);
+    expect(plano.erros).toEqual([]);
+    const c = plano.db.contratos[0];
+    const pendente = (ref: string) => repasseDaParcela(plano.db, c, parcelaDoMes(plano.db, c, ref, HOJE)!).pendente;
+    return { plano, pendente };
+  };
+
+  it('coluna vazia: meses passados entram como repassados (com aviso); o mês atual fica para repassar', async () => {
+    const { plano, pendente } = await pagos({});
+    expect([pendente('2026-10'), pendente('2026-11'), pendente('2026-12')]).toEqual([0, 0, 135000]);
+    expect(plano.db.repasses).toHaveLength(2);
+    expect(plano.db.repasses[0]).toMatchObject({ valor: 135000, obs: 'Repassado antes do sistema (planilha)' });
+    expect(plano.avisos.find((a) => /já repassados/.test(a.texto))?.texto).toMatch(/^2 pagamentos de meses passados/);
+  });
+
+  it('Sim e Não escritos valem mais que a regra do mês (e aceita S e N)', async () => {
+    const { plano, pendente } = await pagos({ '10': 'Não', '11': 'n', '12': 'S' });
+    expect([pendente('2026-10'), pendente('2026-11'), pendente('2026-12')]).toEqual([135000, 135000, 0]);
+    expect(plano.avisos.some((a) => /já repassados/.test(a.texto))).toBe(false);
+  });
+
+  it('subir a mesma planilha de novo não repassa duas vezes', async () => {
+    const { plano } = await pagos({});
+    const arquivo = planilha({
+      contratos: [{ codigo: 'CON-001', imovel: 'Casa Azul', inquilino: 'Ana Inquilina', inicio: '10/01/2026', prazoMeses: 30, aluguelAtual: 1500, diaVencimento: 10 }],
+      pagamentos: ['10', '11', '12'].map((m) => ({ contrato: 'CON-001', mes: `${m}/2026`, data: `10/${m}/2026`, valor: 1500 })),
+    });
+    const segunda = planejarImportacao(plano.db, lerPlanilha(await lerXlsx(arquivo)), HOJE);
+    expect(segunda.db.repasses).toHaveLength(2);
+  });
+});
+
 describe('dados do escritório', () => {
   it('CNPJ digitado com máscara é guardado normalizado; dígito errado é recusado', () => {
     salvarEmpresa({ documento: '11.222.333/0001-81' });

@@ -162,7 +162,7 @@ export function Inicio() {
             <h2 id="t-quadro">Quadro de chaves</h2>
             <Link to="/imoveis">Todos os imóveis</Link>
           </div>
-          <QuadroChaves db={db} imoveis={db.imoveis} hoje={hj} />
+          <QuadroChaves db={db} imoveis={db.imoveis} hoje={hj} limite={12} />
           {movimentos.length > 0 && (
             <div className="movimento">
               <h2>Últimas movimentações</h2>

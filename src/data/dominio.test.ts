@@ -307,5 +307,12 @@ describe('planilha com os dados de exemplo', () => {
     // e o sentido não muda: os mesmos aluguéis em atraso, com os mesmos valores
     const atrasos = (d: Database) => parcelasEmAtraso(d, dia).map((l) => `${l.contrato.codigo} ${l.parcela.ref} ${l.parcela.saldo}`).sort();
     expect(atrasos(plano.db)).toEqual(atrasos(db));
+    // e o que falta repassar a cada dono é o mesmo
+    const aRepassar = (d: Database) =>
+      d.contratos
+        .flatMap((c) => parcelasDoContrato(d, c, dia, dia).filter((p) => p.recebido > 0).map((p) => `${c.codigo} ${p.ref} ${repasseDaParcela(d, c, p).pendente}`))
+        .filter((x) => !x.endsWith(' 0'))
+        .sort();
+    expect(aRepassar(plano.db)).toEqual(aRepassar(db));
   });
 });

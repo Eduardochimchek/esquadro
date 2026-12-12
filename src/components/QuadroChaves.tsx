@@ -34,8 +34,8 @@ export function numeroDaEtiqueta(im: Imovel): string {
   return comp ?? im.endereco.numero ?? im.codigo?.replace(/^\D+-?/, '') ?? '·';
 }
 
-export function Etiqueta({ db, imovel, hoje }: { db: Database; imovel: Imovel; hoje: string }) {
-  const e = estadoDoImovel(db, imovel, hoje);
+export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: Imovel; hoje: string; estado?: Estado }) {
+  const e = estado ?? estadoDoImovel(db, imovel, hoje);
   const rua = (imovel.endereco.logradouro ?? imovel.apelido).replace(/^(Rua|Avenida|Av\.|Travessa|Estrada|Alameda)\s+/i, (m) => ({ rua: 'R. ', avenida: 'Av. ', 'av.': 'Av. ', travessa: 'Tv. ', estrada: 'Estr. ', alameda: 'Al. ' })[m.trim().toLowerCase()] ?? m);
   const temComplemento = !!imovel.endereco.complemento?.match(/\d/);
   return (
@@ -56,22 +56,31 @@ export function Etiqueta({ db, imovel, hoje }: { db: Database; imovel: Imovel; h
   );
 }
 
-export function QuadroChaves({ db, imoveis, hoje }: { db: Database; imoveis: Imovel[]; hoje: string }) {
-  const ordenados = [...imoveis].sort((a, b) => estadoDoImovel(db, a, hoje).ordem - estadoDoImovel(db, b, hoje).ordem || a.apelido.localeCompare(b.apelido));
+/** `limite`: mostra só as primeiras etiquetas (as que pedem atenção vêm antes); a legenda conta todas. */
+export function QuadroChaves({ db, imoveis, hoje, limite }: { db: Database; imoveis: Imovel[]; hoje: string; limite?: number }) {
+  // o estado de cada imóvel é calculado uma vez só (ordenar chamando a função a cada comparação
+  // custava milhares de cálculos de parcelas com 250 imóveis)
+  const estados = new Map(imoveis.map((im) => [im.id, estadoDoImovel(db, im, hoje)]));
+  const ordenados = [...imoveis].sort((a, b) => estados.get(a.id)!.ordem - estados.get(b.id)!.ordem || a.apelido.localeCompare(b.apelido));
   const contagem = { alugados: 0, livres: 0, atraso: 0 };
-  for (const im of imoveis) {
-    const e = estadoDoImovel(db, im, hoje);
+  for (const e of estados.values()) {
     if (e.vago) contagem.livres++;
     else contagem.alugados++;
     if (e.nivel === 'critico') contagem.atraso++;
   }
+  const mostrar = limite && ordenados.length > limite ? ordenados.slice(0, limite) : ordenados;
   return (
     <div className="quadro">
       <ul className="quadro__ganchos">
-        {ordenados.map((im) => (
-          <Etiqueta key={im.id} db={db} imovel={im} hoje={hoje} />
+        {mostrar.map((im) => (
+          <Etiqueta key={im.id} db={db} imovel={im} hoje={hoje} estado={estados.get(im.id)} />
         ))}
       </ul>
+      {mostrar.length < ordenados.length && (
+        <Link to="/imoveis?v=quadro" className="quadro__mais">
+          Ver as {ordenados.length} chaves
+        </Link>
+      )}
       <p className="quadro__legenda">
         <span>
           <b>{contagem.alugados}</b> alugados

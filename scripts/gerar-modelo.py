@@ -69,7 +69,7 @@ EXEMPLOS = {
         "multaRescisoria": 3, "situacao": "Ativo",
     },
     "pagamentos": {
-        "contrato": "EXEMPLO", "mes": "04/2026", "data": date(2026, 4, 9), "valor": 1800, "forma": "PIX",
+        "contrato": "EXEMPLO", "mes": "04/2026", "data": date(2026, 4, 9), "valor": 1800, "forma": "PIX", "repassado": "Sim",
     },
 }
 

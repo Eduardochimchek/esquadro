@@ -11,7 +11,8 @@
     "indice": ["IGP-M", "IPCA", "INPC", "IVAR", "Outro", "Sem reajuste"],
     "garantia": ["Fiador", "Caução", "Seguro fiança", "Título de capitalização", "Fiança bancária", "Sem garantia"],
     "situacaoContrato": ["Ativo", "Encerrado"],
-    "forma": ["PIX", "Boleto", "Transferência", "Depósito", "Dinheiro", "Cheque"]
+    "forma": ["PIX", "Boleto", "Transferência", "Depósito", "Dinheiro", "Cheque"],
+    "simNao": ["Sim", "Não"]
   },
   "abas": [
     {
@@ -154,7 +155,7 @@
       "descricao": "Um contrato por linha: liga imóvel, inquilino e fiador pelos códigos.",
       "colunas": [
         { "chave": "codigo", "titulo": "Código", "tipo": "codigo", "obrigatorio": true, "largura": 11, "dica": "Já vem preenchido. Não repita." },
-        { "chave": "imovel", "titulo": "Imóvel", "tipo": "ref", "ref": "imoveis", "obrigatorio": true, "largura": 11, "dica": "Código da aba Imóveis" },
+        { "chave": "imovel", "titulo": "Imóvel", "tipo": "ref", "ref": "imoveis", "obrigatorio": true, "largura": 11, "dica": "Código ou apelido da aba Imóveis" },
         { "chave": "imovelNome", "titulo": "Imóvel (automático)", "tipo": "auto", "largura": 26, "formula": "imoveis" },
         { "chave": "inquilino", "titulo": "Inquilino", "tipo": "ref", "ref": "inquilinos", "obrigatorio": true, "largura": 11, "dica": "Código da aba Inquilinos" },
         { "chave": "inquilinoNome", "titulo": "Inquilino (automático)", "tipo": "auto", "largura": 26, "formula": "inquilinos" },
@@ -199,6 +200,7 @@
         { "chave": "valor", "titulo": "Valor pago (R$)", "tipo": "dinheiro", "obrigatorio": true, "largura": 14, "dica": "Tudo o que entrou" },
         { "chave": "multaJuros", "titulo": "Multa e juros (R$)", "tipo": "dinheiro", "largura": 13, "dica": "Parte do valor que foi atraso" },
         { "chave": "forma", "titulo": "Forma", "tipo": "lista", "lista": "forma", "largura": 13 },
+        { "chave": "repassado", "titulo": "Já repassado ao dono", "tipo": "lista", "lista": "simNao", "largura": 13, "dica": "Vazio: Sim se for de mês passado" },
         { "chave": "obs", "titulo": "Observações", "tipo": "texto", "largura": 30 }
       ]
     }

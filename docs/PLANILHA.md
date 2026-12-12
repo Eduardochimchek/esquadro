@@ -24,11 +24,12 @@ Cada informação numa coluna (rua, número, complemento, bairro, cidade, UF, CE
 1. Acha cada aba pelo nome e cada coluna pelo **título** (a ordem das colunas não importa).
 2. Ignora a linha de dica, a de EXEMPLO e linhas que só têm o código pré-preenchido. Linha começada e não terminada (com CPF mas sem nome, por exemplo) não some calada: vira erro "falta preencher".
 3. Converte datas (do Excel ou escritas como 05/03/2026), mês (04/2026, abr/2026), dinheiro (1.850,00), percentual (10% ou 10) e CPF/CNPJ (com ou sem pontos; completa zeros à esquerda que o Excel come).
-4. Liga as abas pelos códigos (também aceita CPF ou nome no lugar do código).
+4. Liga as abas pelos códigos (também aceita CPF ou nome no lugar do código da pessoa, e o apelido no lugar do código do imóvel).
 5. Mostra o resultado antes de gravar: novos, atualizados, linhas com erro (ficam de fora) e avisos (entram).
 6. Ao subir de novo, **atualiza** quem já existe (pelo CPF/CNPJ ou pelo código) em vez de duplicar.
 7. Código igual a um cadastro feito pela tela, mas de outra pessoa, imóvel ou contrato (a tela também numera PRO-001, IMO-001...): **não sobrescreve**. Entra como cadastro novo com o próximo código livre e aparece um aviso dizendo qual código ficou.
 8. Linha que aponta para outra que ficou de fora por erro (pagamento de um contrato com data errada, por exemplo) também fica de fora, com a explicação. Corrija e suba de novo: o que já entrou não duplica.
+9. Pagamento antigo já foi repassado ao proprietário fora do sistema: coluna "Já repassado ao dono" (Sim/Não). Em branco, vale Sim para pagamento de mês passado e Não para o deste mês, com aviso. O que é Sim entra como repasse registrado ("Repassado antes do sistema"), para não aparecer como dívida com o dono. A exportação escreve Sim quando não falta repassar nada daquele mês.
 
 Contrato com "aluguel no início" diferente do "aluguel atual" ganha um reajuste registrado no mês do "último reajuste".
 
