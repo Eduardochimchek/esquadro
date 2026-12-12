@@ -120,3 +120,7 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 4. Regra do "Aluguéis pagos até" quando a planilha vem sem a coluna e sem pagamentos (hoje: considera pago até o mês passado e avisa). A alternativa seria cobrar tudo desde o início.
 5. Prioridades da pesquisa de mercado (`docs/PESQUISA.md`): DIMOB, IPTU/condomínio, vistoria (o informe de rendimentos já foi feito).
 6. Informe de rendimentos: conferir com o contador dele se o formato serve (aluguel com multa e juros, taxa, condomínio e IPTU à parte, regime de caixa).
+7. Saída no meio do mês: hoje os dias depois do último vencimento não são cobrados (aluguel proporcional na rescisão ainda não existe).
+8. Vencimento em fim de semana ou feriado: hoje pagar no dia útil seguinte cobra multa e juros. Muitos contratos dão o dia útil seguinte sem multa.
+9. Troca de dono do imóvel: o informe de rendimentos usa o dono atual para todo o histórico. Imóvel com mais de um dono (percentual de cada um) ainda não existe (a DIMOB vai precisar).
+10. Cobranças avulsas (IPTU atrasado, conserto descontado) ainda não vão para a planilha: a ida e volta perde esses lançamentos.

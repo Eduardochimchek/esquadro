@@ -4,6 +4,7 @@ import { bancoVazio, definirBancoParaTeste, getDb } from './store';
 import { renovarContrato, salvarContrato, salvarPessoa, registrarPagamento, registrarRepasses, lancarAvulso, type ContratoEntrada } from './actions';
 import {
   aluguelVigente,
+  contratoAtualDoImovel,
   encargosDeAtraso,
   fimDoPrazo,
   parcelaDoMes,
@@ -411,6 +412,12 @@ describe('QA: rodada 2', () => {
     const c = segunda.db.contratos[0];
     expect([aluguelVigente(c, '2026-11'), aluguelVigente(c, '2026-12')]).toEqual([150000, 160000]);
     expect(segunda.avisos.some((a) => /registrado como reajuste a partir de dezembro de 2026/.test(a.texto))).toBe(true);
+  });
+
+  it('imóvel com contrato atual e outro assinado para começar depois: o atual é o que vale hoje', () => {
+    const db = base();
+    db.contratos.push(contrato({ id: 'atual', inicio: '2026-01-10', encerradoEm: '2027-01-09' }), contrato({ id: 'futuro', inicio: '2027-01-10' }));
+    expect(contratoAtualDoImovel(db, 'casa', HOJE)?.id).toBe('atual');
   });
 
   it('C7 avulso lançado sem contrato válido ou com mês inválido é aceito', () => {

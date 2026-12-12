@@ -394,7 +394,9 @@ export type SituacaoImovel = 'alugado' | 'livre' | 'indisponivel';
 
 export function contratoAtualDoImovel(db: Database, imovelId: Id, hoje: ISODate): Contrato | undefined {
   const lista = indice(db).contratosDoImovel.get(imovelId) ?? [];
-  return lista.filter((c) => contratoAtivo(c, hoje)).sort((a, b) => b.inicio.localeCompare(a.inicio))[0];
+  // o que já começou vem antes de um assinado para começar depois
+  const ativos = lista.filter((c) => contratoAtivo(c, hoje)).sort((a, b) => b.inicio.localeCompare(a.inicio));
+  return ativos.find((c) => c.inicio <= hoje) ?? ativos[0];
 }
 
 export function situacaoImovel(db: Database, im: Imovel, hoje: ISODate): SituacaoImovel {
