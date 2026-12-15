@@ -1,0 +1,7 @@
+{
+  // Publicação da versão online no Cloudflare (docs/ONLINE.md): só arquivos, sem código no servidor.
+  // Sem este arquivo o Cloudflare adivinha e publica a demonstração (dist) no lugar dela.
+  "name": "esquadro",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "./dist-online" }
+}

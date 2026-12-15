@@ -4,6 +4,7 @@ dist-online/
 *.local
 .env
 .env.*
+!.env.online
 .DS_Store
 Thumbs.db
 coverage/

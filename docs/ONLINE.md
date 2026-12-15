@@ -22,7 +22,11 @@ O mesmo sistema, com login e dados no servidor, para o escritório usar em mais 
 ## Arquivos de ambiente (fora do git)
 
 `.env.local` (scripts desta máquina): `BANCO_HOST`, `BANCO_PORTA`, `BANCO_USUARIO`, `BANCO_SENHA`.
-`.env.online.local` (montagem do site): `VITE_SUPABASE_URL`, `VITE_SUPABASE_CHAVE`.
+`.env.online.local` (opcional, troca os valores de `.env.online` nesta máquina): `VITE_SUPABASE_URL`, `VITE_SUPABASE_CHAVE`.
+
+## Publicação
+
+O Cloudflare monta a cada push na `main`: comando de montagem `npm run build:online`, publicação `npx wrangler deploy`. A pasta vem do `wrangler.jsonc` e os dois valores públicos, de `.env.online`.
 
 ## Tarefas
 
