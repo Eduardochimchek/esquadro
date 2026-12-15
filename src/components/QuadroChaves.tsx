@@ -7,7 +7,7 @@ import { ChaveDesenho } from './Icone';
 import type { Database, Imovel } from '../data/types';
 import { contratoAtualDoImovel, parcelasDoContrato, pessoa, primeiroNome, situacaoContrato } from '../data/selectors';
 import { diffDias } from '../lib/dates';
-import { unidadePeloNome } from '../lib/imovel';
+import { nomeAlemDaUnidade, unidadePeloNome } from '../lib/imovel';
 
 type Estado = { carimbo?: string; nivel?: 'critico' | 'atencao' | 'livre' | 'mudo'; quem: string; vago: boolean; ordem: number };
 
@@ -32,9 +32,12 @@ export function estadoDoImovel(db: Database, im: Imovel, hoje: string): Estado {
 /** Número do apto, sala ou kitnet: o do complemento ou, sem ele, o do nome curto ("KITINETE - 001"). */
 const numeroDaUnidade = (im: Imovel): string | undefined => im.endereco.complemento?.match(/\d+[A-Z]?/i)?.[0] ?? unidadePeloNome(im.apelido);
 
-/** Número que vai em destaque na etiqueta: o da unidade ou, sem ela, o da porta. */
+/** Código escolhido por quem cadastrou ("COML-002"), não o IMO-001 que o sistema sugere. */
+const numeroDoCodigo = (im: Imovel): string | undefined => (/^IMO-/i.test(im.codigo ?? '') ? undefined : im.codigo?.match(/\d+[A-Z]?$/i)?.[0]);
+
+/** Número que vai em destaque na etiqueta: o da unidade, o do código próprio ou, sem eles, o da porta. */
 export function numeroDaEtiqueta(im: Imovel): string {
-  return numeroDaUnidade(im) ?? im.endereco.numero ?? im.codigo?.replace(/^\D+-?/, '') ?? '·';
+  return numeroDaUnidade(im) ?? numeroDoCodigo(im) ?? im.endereco.numero ?? im.codigo?.replace(/^\D+-?/, '') ?? '·';
 }
 
 export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: Imovel; hoje: string; estado?: Estado }) {
@@ -49,7 +52,7 @@ export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: I
           <span className="so-leitor">{imovel.apelido}: </span>
           <span className="etiqueta__tipo">{imovel.tipo}</span>
           <span className="etiqueta__numero">{numeroDaEtiqueta(imovel)}</span>
-          <span className="etiqueta__rua">{rua}</span>
+          <span className="etiqueta__rua">{nomeAlemDaUnidade(imovel.apelido) ?? rua}</span>
           <span className="etiqueta__quem">{e.quem}</span>
           {e.carimbo ? <span className={`etiqueta__carimbo etiqueta__carimbo--${e.nivel}`}>{e.carimbo}</span> : <span className="so-leitor">, em dia</span>}
         </span>

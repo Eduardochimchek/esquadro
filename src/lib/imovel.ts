@@ -41,3 +41,17 @@ const UNIDADE =
 export function unidadePeloNome(nome: string | undefined): string | undefined {
   return primeira(nome, (n) => UNIDADE.exec(n)?.[1].toUpperCase());
 }
+
+const SO_UNIDADE = /^(?:(?:kitnet|kitinete|quitinete|quitnet|kit|apartamento|apto|ap|sala(?: (?:comercial|coml?\.?))?|loja|box|garagem|vaga|casa)[\s.:]*)?(?:n[º°o.]*\s*)?(?:\d+[a-z]?)?$/;
+
+/**
+ * O que o nome curto tem além do tipo e do número, que a etiqueta já mostra:
+ * "PADARIA - SALA COML 001" é "PADARIA"; "KITINETE - 007" não tem nada além.
+ */
+export function nomeAlemDaUnidade(nome: string | undefined): string | undefined {
+  const resto = (nome ?? '')
+    .split(/\s+-\s+|\s*,\s*/)
+    .map((p) => p.trim())
+    .filter((p) => p && !SO_UNIDADE.test(semAcento(p)));
+  return resto.join(', ') || undefined;
+}

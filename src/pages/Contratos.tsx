@@ -116,7 +116,6 @@ export function Contratos() {
                     <strong>{inq?.nome ?? 'Sem inquilino'}</strong>
                     <span className="mudo">
                       {im?.apelido}
-                      {c.codigo ? `, ${c.codigo}` : ''}
                     </span>
                   </span>
                   <span className="linha-contrato__valor num">

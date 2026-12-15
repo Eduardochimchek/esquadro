@@ -1020,6 +1020,10 @@ dialog .aviso {
   font-size: 12px;
   line-height: 1.25;
   font-stretch: 90%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .etiqueta__quem {
   margin-top: auto;

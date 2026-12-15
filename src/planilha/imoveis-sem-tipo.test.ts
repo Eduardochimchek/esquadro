@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { numeroDaEtiqueta } from '../components/QuadroChaves';
 import { bancoVazio } from '../data/store';
-import type { Database } from '../data/types';
-import { tipoPeloNome, unidadePeloNome } from '../lib/imovel';
+import type { Database, Imovel } from '../data/types';
+import { nomeAlemDaUnidade, tipoPeloNome, unidadePeloNome } from '../lib/imovel';
 import { criarXlsx, lerXlsx } from '../lib/xlsx';
 import { lerPlanilha, planejarImportacao } from './importar';
 import { MODELO } from './modelo';
@@ -51,6 +51,22 @@ describe('tipo e unidade pelo nome curto', () => {
     expect(unidadePeloNome('Padaria 24 horas')).toBeUndefined();
     expect(unidadePeloNome('Casa da Rua 7')).toBeUndefined();
     expect(unidadePeloNome('Casa 12 de Outubro')).toBeUndefined();
+  });
+});
+
+describe('etiqueta do quadro', () => {
+  it('mostra o nome que a pessoa deu, sem repetir tipo e número', () => {
+    expect(nomeAlemDaUnidade('PADARIA - SALA COML 001')).toBe('PADARIA');
+    expect(nomeAlemDaUnidade('Sala comercial da costureira')).toBe('Sala comercial da costureira');
+    expect(nomeAlemDaUnidade('Apto 302, Ed. Ipê')).toBe('Ed. Ipê');
+    expect(nomeAlemDaUnidade('Casa 12 de Outubro')).toBe('Casa 12 de Outubro');
+    for (const n of ['KITINETE - 007', 'Kitnet 7', 'SALA COMERCIAL 002', '302', '', undefined]) expect(nomeAlemDaUnidade(n)).toBeUndefined();
+  });
+
+  it('nome sem número usa o do código próprio antes do da porta', () => {
+    const im = (codigo: string) => ({ codigo, apelido: 'Sala da costureira', endereco: { numero: '50' } }) as Imovel;
+    expect(numeroDaEtiqueta(im('COML-002'))).toBe('002');
+    expect(numeroDaEtiqueta(im('IMO-002'))).toBe('50');
   });
 });
 
