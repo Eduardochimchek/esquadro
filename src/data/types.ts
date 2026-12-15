@@ -258,6 +258,11 @@ export interface Empresa {
   /** logo reduzida (data URL PNG/JPEG, até ~200 KB) */
   logo?: string;
   pixChave?: string;
+  /**
+   * Quem usa o sistema é o dono dos imóveis e aluga direto, sem imobiliária: não há taxa nem repasse,
+   * e recibo e informe saem no nome do dono.
+   */
+  imoveisProprios?: boolean;
   /** padrões dos contratos novos */
   multaPadrao: Pct;
   jurosPadrao: Pct;

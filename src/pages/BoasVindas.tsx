@@ -19,13 +19,14 @@ export function BoasVindas() {
   const [cidade, setCidade] = useState(db.empresa.cidade ?? '');
   const [uf, setUf] = useState(db.empresa.uf ?? '');
   const [logo, setLogo] = useState(db.empresa.logo);
+  const [proprios, setProprios] = useState(!!db.empresa.imoveisProprios);
   const [ocupado, setOcupado] = useState(false);
 
   async function seguir(caminho: 'zero' | 'planilha' | 'exemplo') {
     try {
       if (!nome.trim()) throw new Error('Escreva o nome do escritório. Dá para mudar depois.');
       setOcupado(true);
-      salvarEmpresa({ nome: nome.trim(), cidade: cidade.trim() || undefined, uf: uf || undefined, logo });
+      salvarEmpresa({ nome: nome.trim(), cidade: cidade.trim() || undefined, uf: uf || undefined, logo, imoveisProprios: proprios || undefined });
       if (caminho === 'exemplo') await carregarExemplo();
       navegar(caminho === 'planilha' ? '/planilha' : '/');
     } catch (e) {
@@ -64,6 +65,9 @@ export function BoasVindas() {
               </select>
             </Campo>
           </div>
+          <label className="opcao" style={{ marginTop: 14 }}>
+            <input type="checkbox" checked={proprios} onChange={(e) => setProprios(e.target.checked)} />O dono dos imóveis aluga direto, sem imobiliária
+          </label>
           <div className="boas-vindas__logo">
             <label className="btn btn--fantasma btn--p">
               <Icone nome="foto" /> {logo ? 'Trocar a logo' : 'Tem logo? Envie aqui'}

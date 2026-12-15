@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useDb } from '../data/store';
-import { enderecoCompleto, pessoa } from '../data/selectors';
+import { emissor, enderecoCompleto, pessoa } from '../data/selectors';
 import { anoDoInforme, informeDoInquilino, informeDoProprietario, liquido, pago, proprietariosComRendimento, type Informe as DadosDoInforme, type InformeDoContrato } from '../data/informe';
-import type { Empresa, Pessoa } from '../data/types';
+import type { Pessoa } from '../data/types';
 import { dataBR, hoje, mesLongoTitulo } from '../lib/dates';
 import { moeda, valorSemSimbolo } from '../lib/format';
 import { mascaraDocumento } from '../lib/br';
@@ -12,6 +12,7 @@ import { MarcaEsquadro } from '../layout/Shell';
 import { Barra } from './Recibo';
 
 const TODOS = 'proprietarios';
+type Emissor = ReturnType<typeof emissor>;
 
 const valor = (v: number) => (v ? valorSemSimbolo(v) : '-');
 const menos = (v: number) => (v ? `-${valorSemSimbolo(v)}` : '-');
@@ -50,12 +51,12 @@ export function Informe() {
     };
   }, [ano, todos, p]);
 
-  const voltar = todos || !p ? '/repasses' : `/pessoas/${p.id}`;
+  const voltar = todos || !p ? (db.empresa.imoveisProprios ? '/pessoas?p=proprietario' : '/repasses') : `/pessoas/${p.id}`;
   if (!todos && !p) {
     return (
       <div className="impressao">
         <p>Cadastro não encontrado.</p>
-        <Link to="/repasses">Voltar</Link>
+        <Link to={voltar}>Voltar</Link>
       </div>
     );
   }
@@ -81,9 +82,9 @@ export function Informe() {
       ) : (
         folhas.map((f) =>
           como === 'inquilino' ? (
-            <FolhaDoInquilino key={f.pessoa.id} empresa={db.empresa} inquilino={f.pessoa} informe={f.informe} hoje={hj} />
+            <FolhaDoInquilino key={f.pessoa.id} empresa={emissor(db, f.informe.contratos[0]?.proprietario)} inquilino={f.pessoa} informe={f.informe} hoje={hj} />
           ) : (
-            <FolhaDoProprietario key={f.pessoa.id} empresa={db.empresa} dono={f.pessoa} informe={f.informe} hoje={hj} />
+            <FolhaDoProprietario key={f.pessoa.id} empresa={emissor(db, f.pessoa)} dono={f.pessoa} informe={f.informe} hoje={hj} />
           ),
         )
       )}
@@ -91,7 +92,7 @@ export function Informe() {
   );
 }
 
-function Cabeca({ empresa, titulo, ano }: { empresa: Empresa; titulo: string; ano: number }) {
+function Cabeca({ empresa, titulo, ano }: { empresa: Emissor; titulo: string; ano: number }) {
   return (
     <header className="recibo__cabeca">
       <div className="recibo__emissor">
@@ -112,7 +113,9 @@ function Cabeca({ empresa, titulo, ano }: { empresa: Empresa; titulo: string; an
   );
 }
 
-function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Empresa; dono: Pessoa; informe: DadosDoInforme; hoje: string }) {
+function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Emissor; dono: Pessoa; informe: DadosDoInforme; hoje: string }) {
+  // dono que aluga direto não paga taxa; se já pagou no ano (a opção ligou depois), a coluna continua
+  const comTaxa = !empresa.proprio || informe.total.taxa > 0;
   const temPJ = informe.contratos.some((c) => c.inquilino?.tipo === 'PJ');
   return (
     <article className="recibo informe">
@@ -122,26 +125,28 @@ function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Em
         {documento(dono) && `, ${documento(dono)}`}
       </p>
 
-      <dl className="informe__resumo">
+      <dl className={`informe__resumo${comTaxa ? '' : ' informe__resumo--3'}`}>
         <div>
           <dt>Aluguéis recebidos</dt>
           <dd>{moeda(informe.total.aluguel)}</dd>
           <dd>com multa e juros de atraso</dd>
         </div>
-        <div>
-          <dt>Taxa de administração</dt>
-          <dd>{moeda(informe.total.taxa)}</dd>
-          <dd>paga a esta administradora</dd>
-        </div>
+        {comTaxa && (
+          <div>
+            <dt>Taxa de administração</dt>
+            <dd>{moeda(informe.total.taxa)}</dd>
+            <dd>{empresa.proprio ? 'paga no ano' : 'paga a esta administradora'}</dd>
+          </div>
+        )}
         <div>
           <dt>Condomínio e IPTU</dt>
           <dd>{moeda(informe.total.encargos)}</dd>
           <dd>e outros reembolsos do inquilino</dd>
         </div>
         <div>
-          <dt>Líquido</dt>
+          <dt>{comTaxa ? 'Líquido' : 'Total recebido'}</dt>
           <dd>{moeda(liquido(informe.total))}</dd>
-          <dd>recebido menos a taxa</dd>
+          <dd>{comTaxa ? 'recebido menos a taxa' : 'no ano'}</dd>
         </div>
       </dl>
 
@@ -155,13 +160,13 @@ function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Em
               {documento(c.inquilino) && `, ${documento(c.inquilino)}`}
             </span>
           </p>
-          <TabelaDoContrato c={c} colunas="proprietario" />
+          <TabelaDoContrato c={c} colunas="proprietario" comTaxa={comTaxa} />
         </section>
       ))}
 
       <ul className="informe__notas mudo">
         <li>Valores pelo dia em que o inquilino pagou (regime de caixa), como pede a declaração de imposto de renda.</li>
-        <li>A taxa de administração, o condomínio e o IPTU não entram no aluguel tributável quando o proprietário arca com eles (Lei 7.739/1989, art. 14). Condomínio e IPTU cobrados do inquilino aparecem à parte.</li>
+        <li>{comTaxa ? 'A taxa de administração, o condomínio' : 'O condomínio'} e o IPTU não entram no aluguel tributável quando o proprietário arca com eles (Lei 7.739/1989, art. 14). Condomínio e IPTU cobrados do inquilino aparecem à parte.</li>
         {temPJ && <li>Inquilino pessoa jurídica retém o imposto na fonte e entrega o próprio comprovante; o valor retido não está neste informe.</li>}
         <li>Documento de apoio, sem valor fiscal. Confira com o seu contador.</li>
       </ul>
@@ -170,7 +175,7 @@ function FolhaDoProprietario({ empresa, dono, informe, hoje: hj }: { empresa: Em
   );
 }
 
-function FolhaDoInquilino({ empresa, inquilino, informe, hoje: hj }: { empresa: Empresa; inquilino: Pessoa; informe: DadosDoInforme; hoje: string }) {
+function FolhaDoInquilino({ empresa, inquilino, informe, hoje: hj }: { empresa: Emissor; inquilino: Pessoa; informe: DadosDoInforme; hoje: string }) {
   return (
     <article className="recibo informe">
       <Cabeca empresa={empresa} titulo="Informe de aluguéis pagos" ano={informe.ano} />
@@ -221,7 +226,7 @@ function FolhaDoInquilino({ empresa, inquilino, informe, hoje: hj }: { empresa: 
   );
 }
 
-function TabelaDoContrato({ c, colunas }: { c: InformeDoContrato; colunas: 'proprietario' | 'inquilino' }) {
+function TabelaDoContrato({ c, colunas, comTaxa = false }: { c: InformeDoContrato; colunas: 'proprietario' | 'inquilino'; comTaxa?: boolean }) {
   const dono = colunas === 'proprietario';
   return (
     <table className="recibo__tabela informe__tabela">
@@ -235,13 +240,13 @@ function TabelaDoContrato({ c, colunas }: { c: InformeDoContrato; colunas: 'prop
           <th scope="col" className="num">
             Condomínio e IPTU
           </th>
-          {dono && (
+          {comTaxa && (
             <th scope="col" className="num">
               Taxa
             </th>
           )}
           <th scope="col" className="num">
-            {dono ? 'Líquido' : 'Total pago'}
+            {comTaxa ? 'Líquido' : dono ? 'Total' : 'Total pago'}
           </th>
         </tr>
       </thead>
@@ -251,7 +256,7 @@ function TabelaDoContrato({ c, colunas }: { c: InformeDoContrato; colunas: 'prop
             <th scope="row">{nomeDoMes(m.mes)}</th>
             <td className="num">{valor(m.aluguel)}</td>
             <td className="num">{valor(m.encargos)}</td>
-            {dono && <td className="num">{menos(m.taxa)}</td>}
+            {comTaxa && <td className="num">{menos(m.taxa)}</td>}
             <td className="num">{valor(dono ? liquido(m) : pago(m))}</td>
           </tr>
         ))}
@@ -261,7 +266,7 @@ function TabelaDoContrato({ c, colunas }: { c: InformeDoContrato; colunas: 'prop
           <th scope="row">Total</th>
           <td className="num">{valor(c.total.aluguel)}</td>
           <td className="num">{valor(c.total.encargos)}</td>
-          {dono && <td className="num">{menos(c.total.taxa)}</td>}
+          {comTaxa && <td className="num">{menos(c.total.taxa)}</td>}
           <td className="num">{valor(dono ? liquido(c.total) : pago(c.total))}</td>
         </tr>
       </tfoot>

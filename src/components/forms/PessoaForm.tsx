@@ -250,7 +250,7 @@ export function PessoaForm({ id, papel, aoSalvar, aoFechar }: { id?: Id; papel?:
 
         {tem('proprietario') && (
           <fieldset className="secao">
-            <legend>Repasse do aluguel</legend>
+            <legend>{getDb().empresa.imoveisProprios ? 'Conta do proprietário' : 'Repasse do aluguel'}</legend>
             <div className="grade">
               <Campo rotulo="Banco">
                 <input value={p.banco?.banco ?? ''} onChange={(e) => setBanco('banco', e.target.value)} />
@@ -264,9 +264,11 @@ export function PessoaForm({ id, papel, aoSalvar, aoFechar }: { id?: Id; papel?:
               <Campo rotulo="Chave PIX">
                 <input value={p.banco?.pix ?? ''} onChange={(e) => setBanco('pix', e.target.value)} />
               </Campo>
-              <Campo rotulo="Taxa de administração" dica={`Em branco: ${getDb().empresa.taxaAdmPadrao / 100}% (padrão do escritório)`}>
-                <CampoPct valor={p.taxaAdministracao} aoMudar={(v) => set('taxaAdministracao', v)} />
-              </Campo>
+              {!getDb().empresa.imoveisProprios && (
+                <Campo rotulo="Taxa de administração" dica={`Em branco: ${getDb().empresa.taxaAdmPadrao / 100}% (padrão do escritório)`}>
+                  <CampoPct valor={p.taxaAdministracao} aoMudar={(v) => set('taxaAdministracao', v)} />
+                </Campo>
+              )}
             </div>
           </fieldset>
         )}

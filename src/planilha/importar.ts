@@ -1001,7 +1001,7 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     const data = doMes.reduce((m, x) => (x.data > m ? x.data : m), r.data);
     if (valor > 0) repasses.push({ id: uid('rp'), contratoId: c.id, ref: r.ref, data, valor, taxaPct: rp.taxaPct, obs: 'Repassado antes do sistema (planilha)', criadoEm: agora });
   }
-  if (repassadosPorPadrao) {
+  if (repassadosPorPadrao && !atual.empresa.imoveisProprios) {
     avisos.push({
       aba: abaDe('pagamentos').nome,
       texto: `${repassadosPorPadrao === 1 ? '1 pagamento de mês passado entrou' : `${repassadosPorPadrao} pagamentos de meses passados entraram`} como já repassados ao proprietário (coluna "Já repassado ao dono" vazia). Se algum não foi, marque Não e suba de novo.`,

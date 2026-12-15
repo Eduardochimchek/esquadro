@@ -100,11 +100,9 @@ export function Inicio() {
           <dd className="placar__nota">{resumo.atrasoInquilinos === 0 ? 'Ninguém devendo' : resumo.atrasoInquilinos === 1 ? '1 inquilino' : `${resumo.atrasoInquilinos} inquilinos`}</dd>
         </div>
         <div>
-          <dt>A repassar</dt>
-          <dd className="placar__valor">{moeda(resumo.aRepassar)}</dd>
-          <dd className="placar__nota">
-            <Link to="/repasses">aos proprietários</Link>
-          </dd>
+          <dt>{db.empresa.imoveisProprios ? 'Falta receber' : 'A repassar'}</dt>
+          <dd className="placar__valor">{moeda(db.empresa.imoveisProprios ? resumo.aReceber : resumo.aRepassar)}</dd>
+          <dd className="placar__nota">{db.empresa.imoveisProprios ? <Link to="/alugueis">neste mês</Link> : <Link to="/repasses">aos proprietários</Link>}</dd>
         </div>
         <div>
           <dt>Imóveis alugados</dt>

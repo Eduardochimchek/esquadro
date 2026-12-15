@@ -3,7 +3,7 @@
 
 import { addDias, addMeses, addMesesChave, diaDoMes, diffDias, fimMes, mesChave, type ISODate } from '../lib/dates';
 import type { Centavos } from '../lib/format';
-import type { Contrato, Database, Encargo, Id, Imovel, Lancamento, Mes, Pagamento, Pct, Pessoa, Repasse } from './types';
+import type { Empresa, Contrato, Database, Encargo, Id, Imovel, Lancamento, Mes, Pagamento, Pct, Pessoa, Repasse } from './types';
 
 // ---------- índice por contrato (calculado uma vez por versão do banco) ----------
 
@@ -366,6 +366,7 @@ export function proximoAniversario(c: Contrato, hoje: ISODate): ISODate {
 // ---------- repasse ao proprietário ----------
 
 export function taxaDoContrato(db: Database, c: Contrato): Pct {
+  if (db.empresa.imoveisProprios) return 0;
   if (c.taxaAdministracao != null) return c.taxaAdministracao;
   const im = imovel(db, c.imovelId);
   const dono = pessoa(db, im?.proprietarioId);
@@ -397,7 +398,25 @@ export function repasseDaParcela(db: Database, c: Contrato, p: Parcela): Repasse
   const taxa = aplicarPct(p.recebido - repasseDireto, taxaPct);
   const aRepassar = p.recebido - taxa;
   const repassado = repasses.reduce((s, r) => s + r.valor, 0);
-  return { recebido: p.recebido, repasseDireto, taxa, taxaPct, aRepassar, repassado, pendente: Math.max(0, aRepassar - repassado), repasses };
+  return { recebido: p.recebido, repasseDireto, taxa, taxaPct, aRepassar, repassado, pendente: db.empresa.imoveisProprios ? 0 : Math.max(0, aRepassar - repassado), repasses };
+}
+
+/** Quem assina recibo e informe: o escritório ou, quando o dono aluga direto, o próprio dono. */
+export function emissor(db: Database, dono?: Pessoa): Pick<Empresa, 'nome' | 'logo' | 'documento' | 'creci' | 'telefone' | 'email' | 'endereco' | 'cidade' | 'uf'> & { proprio: boolean } {
+  const e = db.empresa;
+  if (!e.imoveisProprios || !dono) return { ...e, proprio: false };
+  const { cidade, uf, ...rua } = dono.endereco ?? {};
+  return {
+    proprio: true,
+    nome: dono.nome,
+    logo: e.logo,
+    documento: dono.documento,
+    telefone: dono.telefone ?? dono.whatsapp ?? e.telefone,
+    email: dono.email ?? e.email,
+    endereco: enderecoCompleto(rua) || undefined,
+    cidade: cidade ?? e.cidade,
+    uf: cidade ? uf : e.uf,
+  };
 }
 
 /** Multa por saída antecipada, proporcional ao tempo que falta (art. 4º da Lei 8.245/91). */

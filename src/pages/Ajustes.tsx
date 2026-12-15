@@ -115,6 +115,19 @@ export function Ajustes() {
         </fieldset>
 
         <fieldset className="secao">
+          <legend>De quem são os imóveis</legend>
+          <label className="opcao">
+            <input type="checkbox" checked={!!e.imoveisProprios} onChange={(x) => mudar('imoveisProprios', x.target.checked || undefined)} />
+            O dono aluga direto, sem imobiliária
+          </label>
+          <p className="mudo" style={{ marginTop: 8 }}>
+            {e.imoveisProprios
+              ? 'Sem taxa de administração e sem repasse. Recibo e informe saem no nome do proprietário do imóvel. Se desligar um dia, os aluguéis já recebidos aparecem como a repassar.'
+              : 'Marque se não existe imobiliária no meio: some a taxa e o repasse, e o recibo sai no nome do proprietário do imóvel.'}
+          </p>
+        </fieldset>
+
+        <fieldset className="secao">
           <legend>Padrões dos contratos novos</legend>
           <div className="grade">
             <Campo rotulo="Multa por atraso" dica="Comum: 10% (pode ir a 20% em contrato comercial).">
@@ -123,9 +136,11 @@ export function Ajustes() {
             <Campo rotulo="Juros ao mês" dica="Comum: 1% ao mês, contado por dia.">
               <CampoPct valor={e.jurosPadrao} aoMudar={(v) => mudar('jurosPadrao', v ?? 0)} />
             </Campo>
-            <Campo rotulo="Taxa de administração" dica="Descontada do que vai para o proprietário.">
-              <CampoPct valor={e.taxaAdmPadrao} aoMudar={(v) => mudar('taxaAdmPadrao', v ?? 0)} />
-            </Campo>
+            {!e.imoveisProprios && (
+              <Campo rotulo="Taxa de administração" dica="Descontada do que vai para o proprietário.">
+                <CampoPct valor={e.taxaAdmPadrao} aoMudar={(v) => mudar('taxaAdmPadrao', v ?? 0)} />
+              </Campo>
+            )}
             <Campo rotulo="Avisar o fim do contrato com" dica="dias de antecedência">
               <input type="number" min={15} max={365} value={e.avisoContratoDias} onChange={(x) => mudar('avisoContratoDias', Number(x.target.value) || 90)} />
             </Campo>

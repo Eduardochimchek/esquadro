@@ -384,6 +384,30 @@ try {
     conferir(/reais/.test(t), 'recibo sem valor por extenso');
   });
 
+  await etapa('dono que aluga direto: sem repasse nem taxa, recibo no nome dele; desligar volta tudo', async () => {
+    // A caixinha fica atrás do rótulo: o clique é no texto, como uma pessoa faria.
+    const opcao = pagina.locator('label.opcao', { hasText: 'O dono aluga direto, sem imobiliária' });
+    await pagina.goto(`${URL_BASE}#/ajustes`);
+    await opcao.click();
+    conferir(!(await pagina.getByLabel('Taxa de administração').count()), 'a taxa continua em Ajustes');
+    await pagina.getByRole('button', { name: /^Salvar/ }).click();
+    await esperarBanco((db) => db.empresa.imoveisProprios === true);
+    conferir(!(await pagina.locator('.topo__nav').getByText('Repasses').count()), 'Repasses continua no menu');
+    await pagina.goto(`${URL_BASE}#/recibo/${ids.contrato}/${PRIMEIRO_MES}`);
+    await pagina.waitForSelector('.recibo');
+    const t = await pagina.textContent('.recibo');
+    conferir(t.includes('Recebi de') && t.includes('Dou plena quitação') && t.includes('Proprietária da Bateria') && !t.includes('Imobiliária Bateria'), 'recibo não saiu no nome do dono');
+    await pagina.goto(`${URL_BASE}#/`);
+    await pagina.locator('.placar').getByText('Falta receber').waitFor();
+    conferir(!(await pagina.getByText(/^Repassar para/).count()), 'continua mandando repassar');
+    await pagina.goto(`${URL_BASE}#/repasses`);
+    await pagina.getByText('Aqui não tem repasse').waitFor();
+    await pagina.goto(`${URL_BASE}#/ajustes`);
+    await opcao.click();
+    await pagina.getByRole('button', { name: /^Salvar/ }).click();
+    await esperarBanco((db) => !db.empresa.imoveisProprios);
+  });
+
   await etapa('repasse ao proprietário, demonstrativo e desfazer', async () => {
     await pagina.goto(`${URL_BASE}#/repasses`);
     await pagina.getByRole('button', { name: /Repassar tudo/ }).click();

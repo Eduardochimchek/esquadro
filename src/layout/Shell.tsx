@@ -52,6 +52,8 @@ export function Shell() {
   }, [pathname]);
   const erroSalvar = ultimoErroPersistencia();
   const conta = useConta();
+  // dono que aluga direto não tem a quem repassar
+  const nav = db.empresa.imoveisProprios ? NAV.filter((n) => n.para !== '/repasses') : NAV;
 
   const novo = [
     { rotulo: 'Contrato de locação', icone: 'contrato' as const, acao: () => abrir({ tipo: 'contrato' }) },
@@ -79,7 +81,7 @@ export function Shell() {
         <div className="topo__dentro">
           <Marca />
           <nav className="topo__nav" aria-label="Principal">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <NavLink key={n.para} to={n.para} end={n.para === '/'}>
                 {n.rotulo}
               </NavLink>
@@ -131,7 +133,7 @@ export function Shell() {
       </main>
 
       <nav className="barra-celular" aria-label="Principal (celular)">
-        {NAV.filter((n) => n.celular).map((n) => (
+        {nav.filter((n) => n.celular).map((n) => (
           <NavLink key={n.para} to={n.para} end={n.para === '/'}>
             <Icone nome={n.icone} tam={22} />
             <span>{n.rotulo}</span>
@@ -145,7 +147,7 @@ export function Shell() {
 
       <Camada aberta={mais} aoFechar={() => setMais(false)} titulo="Mais">
         <ul className="linhas lista-mais">
-          {[...NAV.filter((n) => !n.celular), { para: '/ajustes', rotulo: 'Ajustes', icone: 'ajustes' as NomeIcone }].map((n) => (
+          {[...nav.filter((n) => !n.celular), { para: '/ajustes', rotulo: 'Ajustes', icone: 'ajustes' as NomeIcone }].map((n) => (
             <li key={n.para}>
               <Link to={n.para} onClick={() => setMais(false)}>
                 <Icone nome={n.icone} /> {n.rotulo}

@@ -196,7 +196,7 @@ export function ContratoDetalhe() {
                 {pctTexto(c.multaAtraso)} + {pctTexto(c.jurosMes)} ao mês
               </Dado>
               <Dado rotulo="Saída antes do prazo">{c.multaRescisoria} aluguéis, proporcional</Dado>
-              <Dado rotulo="Taxa de administração">{pctTexto(taxaDoContrato(db, c))}</Dado>
+              {!db.empresa.imoveisProprios && <Dado rotulo="Taxa de administração">{pctTexto(taxaDoContrato(db, c))}</Dado>}
               {encargosVigentes(c).length > 0 && (
                 <Dado rotulo="Cobrado junto">
                   {encargosVigentes(c)

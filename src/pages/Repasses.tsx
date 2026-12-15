@@ -84,6 +84,20 @@ export function Repasses() {
 
   const totalPendente = porDono.reduce((s, g) => s + g.itens.reduce((t, i) => t + i.repasse.pendente, 0), 0);
 
+  if (db.empresa.imoveisProprios) {
+    return (
+      <Vazio
+        titulo="Aqui não tem repasse"
+        texto="O dono dos imóveis aluga direto, então o aluguel já é dele. Se uma imobiliária passar a cuidar dos imóveis, mude em Ajustes."
+        acoes={
+          <Link to="/ajustes" className="btn btn--secundario">
+            Abrir Ajustes
+          </Link>
+        }
+      />
+    );
+  }
+
   return (
     <div className="pagina">
       <Cabecalho

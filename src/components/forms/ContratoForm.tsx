@@ -237,7 +237,7 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
             )}
           </div>
           <div style={{ marginTop: 16 }}>
-            <span className="rotulo-campo">Cobrado junto todo mês (repassa sem taxa)</span>
+            <span className="rotulo-campo">Cobrado junto todo mês{!emp.imoveisProprios && ' (repassa sem taxa)'}</span>
             {encargos.map((x, i) => (
               <div key={x.id} className="linha-encargo">
                 <input
@@ -277,9 +277,11 @@ export function ContratoForm({ id, imovelId, inquilinoId, aoFechar }: { id?: Id;
             <Campo rotulo="Multa por sair antes" dica="Em aluguéis; cobra proporcional ao que falta">
               <input inputMode="decimal" value={c.multaRescisoria ?? ''} onChange={(e) => set('multaRescisoria', Number(e.target.value.replace(',', '.')) || 0)} />
             </Campo>
-            <Campo rotulo="Taxa de administração" dica={`Em branco: ${pctTexto(taxaPadrao)}`}>
-              <CampoPct valor={c.taxaAdministracao} aoMudar={(v) => set('taxaAdministracao', v)} />
-            </Campo>
+            {!emp.imoveisProprios && (
+              <Campo rotulo="Taxa de administração" dica={`Em branco: ${pctTexto(taxaPadrao)}`}>
+                <CampoPct valor={c.taxaAdministracao} aoMudar={(v) => set('taxaAdministracao', v)} />
+              </Campo>
+            )}
             {contratoAntigo && (
               <Campo rotulo="Último reajuste feito" dica="Antes de usar o sistema (mês)">
                 <input type="month" value={c.reajusteBase ?? ''} onChange={(e) => set('reajusteBase', e.target.value || undefined)} max={mesChave(hoje())} />

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router';
 import { useDb } from '../data/store';
-import { contrato, encargosDoMes, enderecoCompleto, imovel, parcelaDoMes, pessoa } from '../data/selectors';
+import { contrato, emissor, encargosDoMes, enderecoCompleto, imovel, parcelaDoMes, pessoa } from '../data/selectors';
 import { dataBR, dataExtenso, hoje, mesLongo } from '../lib/dates';
 import { moeda } from '../lib/format';
 import { mascaraDocumento } from '../lib/br';
@@ -18,7 +18,8 @@ export function Recibo() {
   const inq = pessoa(db, c?.inquilinoId);
   const im = imovel(db, c?.imovelId);
   const dono = pessoa(db, im?.proprietarioId);
-  const emp = db.empresa;
+  const emp = emissor(db, dono);
+  const docDoEmissor = emp.documento && `${emp.documento.length > 11 ? 'CNPJ' : 'CPF'} ${mascaraDocumento(emp.documento)}`;
 
   useEffect(() => {
     document.title = p ? `Recibo ${mesLongo(p.ref)} - ${inq?.nome ?? ''}` : 'Recibo';
@@ -65,7 +66,7 @@ export function Recibo() {
             <div>
               <strong>{emp.nome || 'Administração de imóveis'}</strong>
               <span>
-                {[emp.documento && mascaraDocumento(emp.documento), emp.creci && `CRECI ${emp.creci}`].filter(Boolean).join(' · ')}
+                {[docDoEmissor, emp.creci && `CRECI ${emp.creci}`].filter(Boolean).join(' · ')}
               </span>
               <span>{[emp.endereco, cidade, emp.telefone].filter(Boolean).join(' · ')}</span>
             </div>
@@ -78,10 +79,10 @@ export function Recibo() {
         </header>
 
         <p className="recibo__texto">
-          Recebemos de <strong>{inq.nome}</strong>
+          {emp.proprio ? 'Recebi' : 'Recebemos'} de <strong>{inq.nome}</strong>
           {inq.documento && `, ${inq.tipo === 'PJ' ? 'CNPJ' : 'CPF'} ${mascaraDocumento(inq.documento)}`}, a importância de <strong>{moeda(p.recebido)}</strong> ({valorPorExtenso(p.recebido)}), referente ao aluguel de <strong>{mesLongo(p.ref)}</strong>
           {quitado ? '' : ' (pagamento parcial)'} do imóvel situado em {enderecoCompleto(im?.endereco) || im?.apelido}, com vencimento em {dataBR(p.vencimento)}
-          {dono ? `, de propriedade de ${dono.nome}` : ''}.
+          {dono && !emp.proprio ? `, de propriedade de ${dono.nome}` : ''}.
         </p>
 
         <table className="recibo__tabela">
@@ -109,7 +110,7 @@ export function Recibo() {
 
         <p className="recibo__texto">
           Pago em {datas.map(dataBR).join(', ')}
-          {p.pagamentos[0]?.forma ? `, por ${[...new Set(p.pagamentos.map((x) => x.forma))].join(' e ')}` : ''}. {quitado ? 'Damos plena quitação deste mês.' : 'A quitação deste mês fica para quando o restante for pago.'}
+          {p.pagamentos[0]?.forma ? `, por ${[...new Set(p.pagamentos.map((x) => x.forma))].join(' e ')}` : ''}. {quitado ? `${emp.proprio ? 'Dou' : 'Damos'} plena quitação deste mês.` : 'A quitação deste mês fica para quando o restante for pago.'}
         </p>
 
         <footer className="recibo__assinatura">
@@ -120,7 +121,8 @@ export function Recibo() {
           <div className="recibo__linha" />
           <p>
             <strong>{emp.nome || 'Administradora'}</strong>
-            {dono && <span>em nome de {dono.nome}</span>}
+            {emp.proprio && docDoEmissor && <span>{docDoEmissor}</span>}
+            {dono && !emp.proprio && <span>em nome de {dono.nome}</span>}
           </p>
         </footer>
       </article>

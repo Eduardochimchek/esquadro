@@ -190,8 +190,8 @@ export function PessoaDetalhe() {
               <Dado rotulo="Cônjuge">{p.conjugeNome ? `${p.conjugeNome}${p.conjugeCpf ? `, CPF ${mascaraDocumento(p.conjugeCpf)}` : ''}` : null}</Dado>
               <Dado rotulo="Emergência">{p.emergenciaNome ? `${p.emergenciaNome}${p.emergenciaTelefone ? `, ${p.emergenciaTelefone}` : ''}` : null}</Dado>
               <Dado rotulo="Imóvel em garantia">{p.imovelGarantia}</Dado>
-              <Dado rotulo="Repasse">{p.banco && (p.banco.banco || p.banco.pix) ? [p.banco.banco, p.banco.agencia && `ag. ${p.banco.agencia}`, p.banco.conta && `conta ${p.banco.conta}`, p.banco.pix && `PIX ${p.banco.pix}`].filter(Boolean).join(', ') : null}</Dado>
-              <Dado rotulo="Taxa de administração">{p.taxaAdministracao != null ? pctTexto(p.taxaAdministracao) : null}</Dado>
+              <Dado rotulo={db.empresa.imoveisProprios ? 'Conta' : 'Repasse'}>{p.banco && (p.banco.banco || p.banco.pix) ? [p.banco.banco, p.banco.agencia && `ag. ${p.banco.agencia}`, p.banco.conta && `conta ${p.banco.conta}`, p.banco.pix && `PIX ${p.banco.pix}`].filter(Boolean).join(', ') : null}</Dado>
+              <Dado rotulo="Taxa de administração">{p.taxaAdministracao != null && !db.empresa.imoveisProprios ? pctTexto(p.taxaAdministracao) : null}</Dado>
               <Dado rotulo="Código">{p.codigo}</Dado>
             </dl>
             {p.obs && <p className="nota" style={{ marginTop: 14 }}>{p.obs}</p>}
