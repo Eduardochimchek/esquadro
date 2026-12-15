@@ -17,6 +17,7 @@ import { Camada } from '../components/Camada';
 import { Icone } from '../components/Icone';
 import { Cabecalho, Campo, CampoPct } from '../components/ui';
 import { MarcaEsquadro } from '../layout/Shell';
+import { ONLINE, useConta } from '../nuvem/modo';
 
 export function Ajustes() {
   const db = useDb();
@@ -141,10 +142,58 @@ export function Ajustes() {
         </div>
       </form>
 
+      {ONLINE && <MinhaConta />}
       <Aparencia />
       <Copias />
       <Perigo exemplo={!!db.exemplo} temDados={db.pessoas.length + db.imoveis.length > 0} />
     </div>
+  );
+}
+
+function MinhaConta() {
+  const conta = useConta();
+  const { avisar, erro } = useAvisos();
+  const [senha, setSenha] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  if (!conta) return null;
+  const situacao = { salvo: 'Tudo salvo.', salvando: 'Salvando...', 'sem-conexao': 'Sem conexão: tem mudança esperando a internet.', recusado: 'O servidor não aceitou as últimas mudanças.' }[conta.estado];
+
+  async function trocar(ev: FormEvent) {
+    ev.preventDefault();
+    setOcupado(true);
+    try {
+      if (senha.length < 10) throw new Error('Use uma senha com pelo menos 10 letras e números.');
+      await conta!.trocarSenha(senha);
+      setSenha('');
+      avisar('Senha trocada');
+    } catch (x) {
+      erro(x);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <section className="secao">
+      <h2 className="secao__titulo">Sua conta</h2>
+      <p>
+        Você entrou como <strong>{conta.email}</strong>. <span className="mudo">{situacao}</span>
+      </p>
+      <form onSubmit={trocar} className="conta__senha">
+        <input type="email" autoComplete="username" value={conta.email} readOnly hidden />
+        <Campo rotulo="Nova senha" dica="Pelo menos 10 letras e números.">
+          <input type="password" autoComplete="new-password" value={senha} onChange={(x) => setSenha(x.target.value)} />
+        </Campo>
+        <div className="linha-botoes">
+          <button type="submit" className="btn btn--secundario" disabled={!senha || ocupado}>
+            Trocar a senha
+          </button>
+          <button type="button" className="btn btn--fantasma" onClick={() => conta.sair().catch(erro)}>
+            Sair da conta
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -216,11 +265,19 @@ function Copias() {
     <section className="secao">
       <h2 className="secao__titulo">Cópia de segurança</h2>
       <p>
-        Tudo fica guardado <strong>neste navegador, neste computador</strong>. Baixe uma cópia toda semana: ela leva o cadastro, os contratos digitalizados e as fotos. Com ela dá para abrir tudo em outro computador.
+        {ONLINE ? (
+          <>
+            Tudo fica guardado <strong>na internet, na conta do escritório</strong>. Mesmo assim, baixe uma cópia toda semana: ela leva o cadastro, os contratos digitalizados e as fotos, e é a garantia contra engano ou problema no serviço.
+          </>
+        ) : (
+          <>
+            Tudo fica guardado <strong>neste navegador, neste computador</strong>. Baixe uma cópia toda semana: ela leva o cadastro, os contratos digitalizados e as fotos. Com ela dá para abrir tudo em outro computador.
+          </>
+        )}
       </p>
       <p className="mudo">
         {ultimo ? `Última cópia ${tempoRelativo(ultimo)}.` : 'Nenhuma cópia baixada ainda.'}
-        {espaco && ` Em uso: ${tamanhoLegivel(espaco.usado)}.`}
+        {!ONLINE && espaco && ` Em uso: ${tamanhoLegivel(espaco.usado)}.`}
       </p>
       <div className="linha-botoes">
         <button type="button" className="btn btn--primario" onClick={baixar} disabled={gerando}>
@@ -265,7 +322,7 @@ function Copias() {
             Cópia de <strong>{restaurando.resumo.escritorio || 'escritório sem nome'}</strong>
             {restaurando.resumo.geradoEm && `, feita em ${dataBR(restaurando.resumo.geradoEm.slice(0, 10))}`}: {restaurando.resumo.pessoas} pessoas, {restaurando.resumo.imoveis} imóveis, {restaurando.resumo.contratos} contratos e {restaurando.resumo.arquivos} arquivos.
           </p>
-          <p className="faixa faixa--critico">O que está no sistema agora será substituído por ela.</p>
+          <p className="faixa faixa--critico">O que está no sistema agora será substituído por ela{ONLINE && ', para todos do escritório'}.</p>
         </Camada>
       )}
     </section>
@@ -287,7 +344,7 @@ function Perigo({ exemplo, temDados }: { exemplo: boolean; temDados: boolean }) 
             if (
               !(await confirmar({
                 titulo: exemplo ? 'Apagar os dados de exemplo?' : 'Apagar todo o cadastro?',
-                texto: exemplo ? 'Fica o nome e a logo do escritório; o resto começa do zero.' : 'Pessoas, imóveis, contratos, pagamentos e arquivos saem deste navegador. Baixe uma cópia antes se quiser guardar.',
+                texto: exemplo ? 'Fica o nome e a logo do escritório; o resto começa do zero.' : `Pessoas, imóveis, contratos, pagamentos e arquivos saem ${ONLINE ? 'do sistema, para todos do escritório' : 'deste navegador'}. Baixe uma cópia antes se quiser guardar.`,
                 botao: 'Apagar tudo',
                 perigo: true,
               }))
@@ -300,7 +357,7 @@ function Perigo({ exemplo, temDados }: { exemplo: boolean; temDados: boolean }) 
         >
           <Icone nome="lixeira" /> {exemplo ? 'Apagar os dados de exemplo' : 'Apagar todo o cadastro'}
         </button>
-        {!exemplo && (
+        {!exemplo && !ONLINE && (
           <button
             type="button"
             className="btn btn--fantasma"

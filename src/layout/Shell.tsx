@@ -7,6 +7,7 @@ import { Menu } from '../components/ui';
 import { useDb, ultimoErroPersistencia } from '../data/store';
 import { apagarTudo } from '../data/actions';
 import { useAvisos } from '../components/Avisos';
+import { useConta } from '../nuvem/modo';
 
 const NAV: { para: string; rotulo: string; icone: NomeIcone; celular?: boolean }[] = [
   { para: '/', rotulo: 'Início', icone: 'inicio', celular: true },
@@ -50,6 +51,7 @@ export function Shell() {
     window.scrollTo(0, 0);
   }, [pathname]);
   const erroSalvar = ultimoErroPersistencia();
+  const conta = useConta();
 
   const novo = [
     { rotulo: 'Contrato de locação', icone: 'contrato' as const, acao: () => abrir({ tipo: 'contrato' }) },
@@ -107,6 +109,19 @@ export function Shell() {
         <div className="faixa-exemplo">
           <div className="faixa faixa--critico faixa--largura">
             <Icone nome="alerta" /> Não consegui salvar neste navegador ({erroSalvar}). Faça a cópia de segurança em Ajustes agora.
+          </div>
+        </div>
+      )}
+
+      {conta && (conta.estado === 'sem-conexao' || conta.estado === 'recusado') && (
+        <div className="faixa-exemplo" role="status">
+          <div className="faixa faixa--critico faixa--largura">
+            <Icone nome="alerta" />
+            <span>
+              {conta.estado === 'sem-conexao'
+                ? 'Sem conexão: as últimas mudanças ainda não foram salvas. Não feche esta página; assim que a internet voltar, elas vão sozinhas.'
+                : `O servidor não aceitou as últimas mudanças. Não feche esta página e avise quem cuida do sistema. (${conta.detalhe ?? 'sem detalhe'})`}
+            </span>
           </div>
         </div>
       )}

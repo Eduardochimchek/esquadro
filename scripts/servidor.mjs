@@ -7,10 +7,10 @@ import path from 'node:path';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export async function subirPreview(porta) {
+export async function subirPreview(porta, pasta = 'dist') {
   const url = `http://localhost:${porta}/`;
   const vite = path.join(raiz, 'node_modules', 'vite', 'bin', 'vite.js');
-  const processo = spawn(process.execPath, [vite, 'preview', '--port', String(porta), '--strictPort', '--host', 'localhost'], {
+  const processo = spawn(process.execPath, [vite, 'preview', '--port', String(porta), '--strictPort', '--host', 'localhost', '--outDir', pasta], {
     cwd: raiz,
     stdio: ['ignore', 'ignore', 'pipe'],
   });

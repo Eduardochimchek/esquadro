@@ -1,0 +1,26 @@
+# Visita diária ao servidor da versão online: o plano grátis do Supabase pausa depois de uma semana parado.
+# Se falhar, o GitHub manda e-mail para o dono do repositório: abra o painel do Supabase e religue o projeto.
+# Sem as variáveis SUPABASE_URL e SUPABASE_CHAVE (valores públicos), não faz nada.
+# Atenção: em repositório público, o GitHub desliga tarefas agendadas depois de 60 dias sem commits (avisa antes por e-mail).
+name: Visita diária
+
+on:
+  schedule:
+    - cron: '23 11 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  visitar:
+    if: vars.SUPABASE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pergunta ao banco se está acordado
+        env:
+          URL_NUVEM: ${{ vars.SUPABASE_URL }}
+          CHAVE: ${{ vars.SUPABASE_CHAVE }}
+        run: |
+          resposta=$(curl --fail --silent --show-error --max-time 60 --retry 3 --retry-delay 20 --retry-all-errors -X POST "$URL_NUVEM/rest/v1/rpc/acordado" -H "apikey: $CHAVE" -H 'Content-Type: application/json' -d '{}')
+          echo "resposta: $resposta"
+          test "$resposta" = "true"

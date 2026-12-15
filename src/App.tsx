@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { HashRouter, Link, Route, Routes } from 'react-router';
 import { useDb } from './data/store';
 import { ProvedorAvisos } from './components/Avisos';
@@ -20,6 +21,9 @@ import { BoasVindas } from './pages/BoasVindas';
 import { Recibo } from './pages/Recibo';
 import { Demonstrativo } from './pages/Demonstrativo';
 import { Informe } from './pages/Informe';
+
+// login e sincronização só entram no pacote da versão online
+const Portao = import.meta.env.MODE === 'online' ? lazy(() => import('./nuvem/Portao')) : null;
 
 function NaoEncontrado() {
   return (
@@ -68,7 +72,15 @@ export function App() {
     <HashRouter>
       <ProvedorAvisos>
         <ErroLimite>
-          <Rotas />
+          {Portao ? (
+            <Suspense fallback={null}>
+              <Portao>
+                <Rotas />
+              </Portao>
+            </Suspense>
+          ) : (
+            <Rotas />
+          )}
         </ErroLimite>
       </ProvedorAvisos>
     </HashRouter>

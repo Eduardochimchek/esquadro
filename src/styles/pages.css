@@ -1095,6 +1095,24 @@ section.secao > p {
   font-size: 13.5px;
 }
 
+/* ---------- entrada da versão online ---------- */
+.entrada {
+  width: min(460px, 100%);
+}
+.entrada__espera {
+  margin-bottom: 0;
+}
+.entrada__campos {
+  display: grid;
+  gap: 14px;
+}
+.conta__senha {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+  margin-top: 12px;
+}
+
 /* ---------- impressão na tela (recibo e demonstrativo) ---------- */
 .impressao {
   min-height: 100dvh;

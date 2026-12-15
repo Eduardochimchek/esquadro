@@ -8,6 +8,7 @@ import { useAvisos } from '../components/Avisos';
 import { Icone } from '../components/Icone';
 import { Campo } from '../components/ui';
 import { MarcaEsquadro } from '../layout/Shell';
+import { ONLINE } from '../nuvem/modo';
 
 /** Primeiro acesso: nome do escritório (e logo, se tiver) e como começar. */
 export function BoasVindas() {
@@ -94,13 +95,15 @@ export function BoasVindas() {
               <strong>Subir a planilha do Excel</strong>
               <span>Já preencheu o modelo? Traga tudo de uma vez.</span>
             </button>
-            <button type="button" className="caminho caminho--mudo" disabled={ocupado} onClick={() => seguir('exemplo')}>
-              <strong>Ver com dados de exemplo</strong>
-              <span>Para conhecer. Apaga com um clique depois.</span>
-            </button>
+            {!ONLINE && (
+              <button type="button" className="caminho caminho--mudo" disabled={ocupado} onClick={() => seguir('exemplo')}>
+                <strong>Ver com dados de exemplo</strong>
+                <span>Para conhecer. Apaga com um clique depois.</span>
+              </button>
+            )}
           </div>
         </form>
-        <p className="boas-vindas__rodape mudo">Os dados ficam neste navegador. Em Ajustes dá para baixar uma cópia de segurança.</p>
+        <p className="boas-vindas__rodape mudo">{ONLINE ? 'Já usava em um computador só? Entre, vá em Ajustes e restaure a cópia de segurança: vem tudo, com as fotos.' : 'Os dados ficam neste navegador. Em Ajustes dá para baixar uma cópia de segurança.'}</p>
       </div>
     </div>
   );

@@ -95,6 +95,21 @@ function persistir(db: Database) {
   }
 }
 
+/** Na versão online o banco vem do servidor e nada do cadastro fica gravado neste navegador. */
+let aoMudarNaNuvem: ((db: Database) => void) | null = null;
+
+/** Liga a versão online: `db` veio do servidor; cada escrita daqui em diante é entregue a `aoMudar`. */
+export function ligarNuvem(db: Database, aoMudar: (db: Database) => void): void {
+  aoMudarNaNuvem = aoMudar;
+  mostrarDaNuvem(db);
+}
+
+/** Mostra o banco que chegou do servidor, sem mandar de volta. */
+export function mostrarDaNuvem(db: Database): void {
+  estado = db;
+  ouvintes.forEach((o) => o());
+}
+
 export function getDb(): Database {
   if (!estado) estado = carregar();
   return estado;
@@ -102,7 +117,8 @@ export function getDb(): Database {
 
 export function atualizar(fn: (db: Database) => Database): void {
   estado = fn(getDb());
-  if (typeof localStorage !== 'undefined') persistir(estado);
+  if (aoMudarNaNuvem) aoMudarNaNuvem(estado);
+  else if (typeof localStorage !== 'undefined') persistir(estado);
   ouvintes.forEach((o) => o());
 }
 
@@ -124,7 +140,7 @@ export function inscrever(o: Ouvinte): () => void {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== CHAVE || !e.newValue) return;
+    if (aoMudarNaNuvem || e.key !== CHAVE || !e.newValue) return;
     try {
       estado = normalizar(JSON.parse(e.newValue) as Database);
       ouvintes.forEach((o) => o());

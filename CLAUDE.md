@@ -6,7 +6,7 @@ Guia para quem for evoluir este repositório (Claude Code ou pessoa). Leia antes
 
 Sistema de **administração de aluguéis** para um escritório pequeno (imobiliária de um administrador só). Dono do pedido: **Reginaldo Jeronimo** (sem acento), que vai administrar os imóveis de um cliente. Mantido pelo filho dele. É **separado do Prumo** (`../prumo`): não mexa no Prumo por causa deste projeto.
 
-Estado: V1 local-first (dados no navegador), começa com o banco **zerado**. Não há servidor nem login.
+Estado: duas versões do mesmo código. A **demonstração** (build normal) guarda tudo no navegador e começa com o banco **zerado**. A **online** (`--mode online`) tem login e dados no Supabase: leia `docs/ONLINE.md` antes de mexer.
 
 ## Comandos
 
@@ -22,6 +22,10 @@ npm run acessibilidade # axe-core (WCAG 2.1 AA) em todas as telas e diálogos, c
 npm run screenshots  # capturas desktop/celular, claro/escuro; acusa rolagem lateral e erro no console
 npm run modelo       # gera public/modelo-planilha-esquadro.xlsx (Python + openpyxl); --downloads copia para Downloads
 npm run guia         # gera docs/como-preencher-a-planilha.pdf e .png; --downloads copia para Downloads
+npm run build:online # versão com login e servidor, em dist-online (precisa de .env.online.local)
+npm run online       # versão online de ponta a ponta no Supabase de verdade: dois aparelhos, conflito, queda de internet, segurança; apaga o que criou
+npm run banco        # aplica as migrações de supabase/migrations que faltam
+npm run acesso       # listar, liberar ou tirar o acesso de alguém
 npm run verificar    # typecheck + test + build + smoke + bateria + acessibilidade (antes de cada commit; o CI roda o mesmo e só publica se passar)
 ```
 
@@ -73,8 +77,9 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 
 ### Segurança e privacidade
 - Nada de `innerHTML`, `dangerouslySetInnerHTML`, `eval`, script inline ou CDN (a CSP do build bloqueia). Domínio externo novo: `connect-src` em `vite.config.ts`.
-- Hoje só conversa com BrasilAPI (CEP, CNPJ) e Banco Central (índices). WhatsApp é só link `wa.me` aberto pelo usuário.
-- Dados pessoais (CPF, RG, renda, documentos) ficam só no navegador. Exclusão de pessoa não apaga contrato (histórico).
+- **Versão online**: tabela nova nasce com RLS e sem permissão para `anon`/`authenticated` (o Supabase dá tudo por padrão: revogue); escrita só por `gravar_lote`. Coleção nova no `Database` entra em `COLECOES` (`nuvem/registros.ts`) e no `check` da tabela `registros`. Mexeu em `src/nuvem`, `store.ts`, `arquivos.ts` ou no banco: rode `npm run online`.
+- A demonstração só conversa com BrasilAPI (CEP, CNPJ) e Banco Central (índices); a online, também com o Supabase. WhatsApp é só link `wa.me` aberto pelo usuário.
+- Dados pessoais (CPF, RG, renda, documentos) ficam só no navegador (demonstração) ou no servidor do escritório (online), nunca no git. Exclusão de pessoa não apaga contrato (histórico).
 
 ### Design (docs/DESIGN.md)
 - Tokens em `src/styles/tokens.css`; nada de cor solta em componente. Tema escuro tem de funcionar.
@@ -104,6 +109,8 @@ No Windows, rode o vitest pelo PowerShell. Não use `npm ci` com um `vite previe
 | `src/data/backup.ts` | Cópia de segurança com arquivos |
 | `src/data/informe.ts` | Informe de rendimentos anual (proprietário e inquilino) |
 | `src/data/exemplo.ts` | Dados de exemplo |
+| `src/nuvem/` | Versão online: login (`Portao`), conversa com o Supabase (`cliente`), sincronização (`sincronizador`, `registros`) |
+| `supabase/migrations/` | Banco da versão online: tabelas, regras de acesso, `gravar_lote`, `ler_mudancas` |
 | `src/planilha/` | Modelo, importação e exportação da planilha |
 | `src/services/indices.ts` | IGP-M, IPCA, INPC acumulados em 12 meses (Banco Central, SGS) |
 | `src/lib/cobranca.ts` | Mensagens e links do WhatsApp |

@@ -56,7 +56,9 @@ Outros comandos: `npm run screenshots` (capturas em docs/screenshots), `npm run 
 
 ## Onde ficam os dados
 
-Neste navegador, neste computador: o cadastro no `localStorage` e os arquivos (contratos digitalizados e fotos) no IndexedDB. Não há servidor. Por isso a **cópia de segurança** em Ajustes é importante: ela leva tudo e restaura em outro computador.
+Há duas versões do mesmo sistema. A **online** tem login e guarda tudo num servidor, para usar em mais de um aparelho: ver [docs/ONLINE.md](docs/ONLINE.md). A **demonstração**, abaixo, não tem servidor.
+
+Neste navegador, neste computador: o cadastro no `localStorage` e os arquivos (contratos digitalizados e fotos) no IndexedDB. Por isso a **cópia de segurança** em Ajustes é importante: ela leva tudo e restaura em outro computador.
 
 O sistema começa **zerado**. Na primeira abertura pede o nome do escritório e oferece três caminhos: começar do zero, subir a planilha ou ver com dados de exemplo (apagáveis com um clique).
 

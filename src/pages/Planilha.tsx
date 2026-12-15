@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useDb, getDb, bancoVazio } from '../data/store';
 import { aplicarImportacao, restaurarBanco } from '../data/actions';
 import { apagarTodosArquivos } from '../data/arquivos';
+import { lerConta } from '../nuvem/modo';
 import { lerPlanilha, planejarImportacao, type PlanoImportacao } from '../planilha/importar';
 import { abasParaExportar, comCodigos } from '../planilha/exportar';
 import { ARQUIVO_MODELO, MODELO } from '../planilha/modelo';
@@ -63,12 +64,19 @@ export function Planilha() {
     const antes = getDb();
     if (antes.exemplo) await apagarTodosArquivos().catch(() => undefined);
     aplicarImportacao(plano.db, `Planilha importada (${arquivo})`);
+    const deFora = lerConta()?.deFora();
     setPlano(null);
     setArquivo(null);
     avisar(`${plano.total === 1 ? '1 linha importada' : `${plano.total} linhas importadas`}`, {
       duracao: 12000,
-      acao: antes.exemplo ? undefined : { rotulo: 'Desfazer', executar: () => restaurarBanco(antes, 'Importação desfeita') },
+      acao: antes.exemplo ? undefined : { rotulo: 'Desfazer', executar: () => desfazer(antes, deFora) },
     });
+  }
+
+  function desfazer(antes: Database, deFora: number | undefined) {
+    // na versão online, voltar ao banco de antes apagaria o que outra pessoa lançou nesse meio tempo
+    if (lerConta()?.deFora() !== deFora) return erro(new Error('Outra pessoa mudou o cadastro depois da importação, então não dá para desfazer tudo de uma vez.'));
+    restaurarBanco(antes, 'Importação desfeita');
   }
 
   function exportar() {

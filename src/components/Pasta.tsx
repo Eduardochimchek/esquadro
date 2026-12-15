@@ -59,12 +59,12 @@ export function Pasta({
 
   async function baixar(d: Documento) {
     const blob = await lerArquivo(d.id);
-    if (!blob) return erro(new Error('O arquivo não está neste navegador.'));
+    if (!blob) return erro(new Error('O arquivo não foi encontrado.'));
     baixarArquivo(nomeDeArquivo(d.nome) + extensao(d.mime), blob);
   }
 
   async function apagar(d: Documento) {
-    const ok = await confirmar({ titulo: 'Excluir documento?', texto: `"${d.nome}" sai da pasta e do navegador. Se não tiver cópia, não tem volta.`, botao: 'Excluir', perigo: true });
+    const ok = await confirmar({ titulo: 'Excluir documento?', texto: `"${d.nome}" sai da pasta. Se não tiver cópia, não tem volta.`, botao: 'Excluir', perigo: true });
     if (!ok) return;
     await excluirDocumento(d.id);
     avisar('Documento excluído');

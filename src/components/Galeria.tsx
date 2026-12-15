@@ -69,7 +69,7 @@ export function Galeria({ imovel }: { imovel: Imovel }) {
   async function apagarAtual() {
     const id = fotos[atual];
     if (!id) return;
-    if (!(await confirmar({ titulo: 'Excluir esta foto?', texto: 'A foto sai do imóvel e do navegador.', botao: 'Excluir', perigo: true }))) return;
+    if (!(await confirmar({ titulo: 'Excluir esta foto?', texto: 'A foto sai do imóvel e não tem volta.', botao: 'Excluir', perigo: true }))) return;
     await excluirDocumento(id);
     avisar('Foto excluída');
   }

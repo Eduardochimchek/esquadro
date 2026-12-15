@@ -47,11 +47,22 @@ function operacao<T>(modo: IDBTransactionMode, fn: (loja: IDBObjectStore) => IDB
   );
 }
 
-export const salvarArquivo = (id: string, blob: Blob) => operacao<IDBValidKey>('readwrite', (l) => l.put(blob, id));
-export const lerArquivo = (id: string) => operacao<Blob | undefined>('readonly', (l) => l.get(id));
-export const apagarArquivo = (id: string) => operacao<undefined>('readwrite', (l) => l.delete(id));
-export const idsDosArquivos = () => operacao<IDBValidKey[]>('readonly', (l) => l.getAllKeys()).then((k) => k.map(String));
-export const apagarTodosArquivos = () => operacao<undefined>('readwrite', (l) => l.clear());
+/** Na versão online os arquivos ficam no servidor (nuvem/cliente.ts), com as mesmas operações. */
+export interface ArquivosNaNuvem {
+  salvar(id: string, blob: Blob): Promise<unknown>;
+  ler(id: string): Promise<Blob | undefined>;
+  apagar(id: string): Promise<unknown>;
+  apagarTodos(): Promise<unknown>;
+}
+let nuvem: ArquivosNaNuvem | null = null;
+export const ligarArquivosNaNuvem = (a: ArquivosNaNuvem) => {
+  nuvem = a;
+};
+
+export const salvarArquivo = (id: string, blob: Blob): Promise<unknown> => nuvem?.salvar(id, blob) ?? operacao<IDBValidKey>('readwrite', (l) => l.put(blob, id));
+export const lerArquivo = (id: string): Promise<Blob | undefined> => nuvem?.ler(id) ?? operacao<Blob | undefined>('readonly', (l) => l.get(id));
+export const apagarArquivo = (id: string): Promise<unknown> => nuvem?.apagar(id) ?? operacao<undefined>('readwrite', (l) => l.delete(id));
+export const apagarTodosArquivos = (): Promise<unknown> => nuvem?.apagarTodos() ?? operacao<undefined>('readwrite', (l) => l.clear());
 
 /** Pede ao navegador para não apagar os dados quando faltar espaço (Chrome/Edge concedem a sites usados com frequência). */
 export async function pedirArmazenamentoPersistente(): Promise<boolean> {
@@ -126,7 +137,7 @@ export function useArquivoUrl(id: string | undefined): string | null {
 
 export async function abrirArquivoEmNovaAba(id: string): Promise<void> {
   const blob = await lerArquivo(id);
-  if (!blob) throw new Error('O arquivo não está neste navegador (talvez tenha sido apagado ou o backup veio sem arquivos).');
+  if (!blob) throw new Error('O arquivo não foi encontrado (talvez tenha sido apagado ou o backup veio sem arquivos).');
   const url = URL.createObjectURL(blob);
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
