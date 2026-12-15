@@ -36,6 +36,8 @@ describe('tipo e unidade pelo nome curto', () => {
     expect(tipoPeloNome('Galpão 2')).toBe('Galpão ou depósito');
     expect(tipoPeloNome('Apto 302, Ed. Ipê')).toBe('Apartamento');
     expect(tipoPeloNome('Frente da igreja')).toBeUndefined();
+    expect(tipoPeloNome('PADARIA - SALA COML 001')).toBe('Sala comercial');
+    expect(tipoPeloNome('Casa da praia - lote 3')).toBe('Casa');
     // todo tipo deduzido existe na lista da planilha e do formulário
     for (const n of ['Kit 1', 'Ap 1', 'Sala 1', 'Loja 1', 'Depósito', 'Prédio', 'Lote', 'Chácara', 'Box 1', 'Casa']) expect(MODELO.listas.tipoImovel).toContain(tipoPeloNome(n));
   });
@@ -44,6 +46,9 @@ describe('tipo e unidade pelo nome curto', () => {
     expect(unidadePeloNome('KITINETE - 001 ')).toBe('001');
     expect(unidadePeloNome('SALA COMERCIAL 002')).toBe('002');
     expect(unidadePeloNome('Loja nº 2b')).toBe('2B');
+    expect(unidadePeloNome('PADARIA - SALA COML 001')).toBe('001');
+    expect(unidadePeloNome('Costureira - Sala Com. 3')).toBe('3');
+    expect(unidadePeloNome('Padaria 24 horas')).toBeUndefined();
     expect(unidadePeloNome('Casa da Rua 7')).toBeUndefined();
     expect(unidadePeloNome('Casa 12 de Outubro')).toBeUndefined();
   });

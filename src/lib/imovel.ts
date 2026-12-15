@@ -1,5 +1,5 @@
 // O que o nome curto do imóvel já diz: o tipo ("KITINETE - 001" é kitnet) e o número da unidade (001).
-// Vários imóveis no mesmo endereço (kitnets e salas no nº 723) só se distinguem por esse número.
+// Vários imóveis no mesmo endereço (kitnets e salas no mesmo número) só se distinguem por esse número.
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -17,16 +17,27 @@ const TIPO_PELO_NOME: [RegExp, string][] = [
   [/^(casa|sobrado)\b/, 'Casa'],
 ];
 
+// "PADARIA - SALA 001": quem usa o imóvel vem antes, o imóvel vem depois do traço
+const partes = (nome: string | undefined) => semAcento(nome ?? '').split(/\s+-\s+/);
+
+/** O que a primeira parte do nome que diz alguma coisa diz. */
+function primeira<T>(nome: string | undefined, achar: (parte: string) => T | undefined): T | undefined {
+  for (const p of [semAcento(nome ?? ''), ...partes(nome)]) {
+    const r = achar(p);
+    if (r) return r;
+  }
+  return undefined;
+}
+
 export function tipoPeloNome(nome: string | undefined): string | undefined {
-  const n = semAcento(nome ?? '');
-  return TIPO_PELO_NOME.find(([re]) => re.test(n))?.[1];
+  return primeira(nome, (n) => TIPO_PELO_NOME.find(([re]) => re.test(n))?.[1]);
 }
 
 // o número tem de vir logo depois da palavra: "Sala 302" sim, "Casa da Rua 7" e "Casa 12 de Outubro" não
 const UNIDADE =
-  /^(?:kitnet|kitinete|quitinete|quitnet|kit|apartamento|apto|ap|sala(?: comercial)?|loja|box|garagem|vaga|casa)[\s.:-]*(?:n[º°o.]*\s*)?(\d+[a-z]?)\b(?!\s+de\b)/;
+  /^(?:kitnet|kitinete|quitinete|quitnet|kit|apartamento|apto|ap|sala(?: (?:comercial|coml?\.?))?|loja|box|garagem|vaga|casa)[\s.:-]*(?:n[º°o.]*\s*)?(\d+[a-z]?)\b(?!\s+de\b)/;
 
 /** Número da unidade escrito no nome curto, como foi digitado ("001", "302", "2B"). */
 export function unidadePeloNome(nome: string | undefined): string | undefined {
-  return UNIDADE.exec(semAcento(nome ?? ''))?.[1].toUpperCase();
+  return primeira(nome, (n) => UNIDADE.exec(n)?.[1].toUpperCase());
 }
