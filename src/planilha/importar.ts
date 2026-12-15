@@ -10,6 +10,7 @@ import { addMeses, addMesesChave, dataBR, mesChave, mesLongo, type ISODate } fro
 import { moeda, parseMoeda, type Centavos } from '../lib/format';
 import { documentoValido, mascaraCep, mascaraTelefone, normalizarDocumento, soDigitos } from '../lib/br';
 import { parsePct } from '../lib/numeros';
+import { tipoPeloNome } from '../lib/imovel';
 import { serialParaISO, type AbaLida, type Celula } from '../lib/xlsx';
 import { uid } from '../lib/util';
 import { aluguelVigente, codigoSugerido, encargosVigentes, mesclarEncargos, mesDaMudanca, tipoDeEncargo, fimDoPrazo, numeroDaParcela, parcelaDoMes, pctTexto, primeiroVencimentoPadrao, repasseDaParcela, vencimentoDaParcela } from '../data/selectors';
@@ -527,6 +528,8 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
   // ---- imóveis ----
   {
     const aba = abaDe('imoveis');
+    /** tipo deduzido do nome curto -> quantos imóveis */
+    const tiposPeloNome = new Map<string, number>();
     const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
     const vistos = new Set<string>();
     for (const l of leitura.abas.imoveis ?? []) {
@@ -574,6 +577,8 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         descricao: s(v.descricao),
         obs: s(v.obs),
       };
+      // coluna Tipo em branco: o nome curto costuma dizer ("KITINETE - 001", "SALA COMERCIAL 002")
+      const peloNome = dados.tipo ? undefined : tipoPeloNome(dados.apelido);
       let idx = imoveis.findIndex((i) => i.codigo?.toUpperCase() === codigo);
       if (idx >= 0) {
         // mesmo código, mas outro imóvel (nome e endereço diferentes): é cadastro novo
@@ -588,6 +593,11 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
       }
       if (idx >= 0) {
         const novo = mesclar(imoveis[idx], dados);
+        // "Casa" também é o padrão de quem subiu a planilha sem o tipo: o nome corrige
+        if (peloNome && peloNome !== 'Casa' && novo.tipo === 'Casa') {
+          novo.tipo = peloNome;
+          tiposPeloNome.set(peloNome, (tiposPeloNome.get(peloNome) ?? 0) + 1);
+        }
         if (!situacao || situacao === 'Disponível') novo.indisponivel = undefined;
         // mantém o detalhe escrito no sistema ("Em reforma (telhado)") quando a planilha diz o mesmo
         else if (imoveis[idx].indisponivel?.toLowerCase().startsWith(situacao.toLowerCase())) novo.indisponivel = imoveis[idx].indisponivel;
@@ -596,11 +606,16 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
         codigos.imoveis.set(codigo, novo.id);
         r.atualizados++;
       } else {
-        const im = { ...dados, tipo: dados.tipo || 'Casa', id: uid('i'), fotos: [], criadoEm: agora } as Imovel;
+        if (peloNome) tiposPeloNome.set(peloNome, (tiposPeloNome.get(peloNome) ?? 0) + 1);
+        const im = { ...dados, tipo: dados.tipo || peloNome || 'Casa', id: uid('i'), fotos: [], criadoEm: agora } as Imovel;
         imoveis.push(im);
         codigos.imoveis.set(codigo, im.id);
         r.novos++;
       }
+    }
+    if (tiposPeloNome.size) {
+      const lista = [...tiposPeloNome].map(([tipo, quantos]) => `${tipo} (${quantos})`).join(', ');
+      avisos.push({ aba: aba.nome, texto: `coluna Tipo em branco: usei o nome curto do imóvel para preencher. ${lista}. Confira.` });
     }
     resumo.push(r);
   }
@@ -863,7 +878,13 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     const r: ResumoAba = { aba: aba.nome, novos: 0, atualizados: 0, ignorados: 0 };
     type Linha = { l: LinhaPlanilha; v: Convertido; contratoId: Id; mes: Mes; data: ISODate; valor: Centavos; multa: Centavos; desconto: Centavos };
     const validas: Linha[] = [];
+    let aindaNaoPagos = 0;
     for (const l of leitura.abas.pagamentos ?? []) {
+      // linha deixada pronta para depois (só contrato e mês): ainda não é pagamento, e não é erro
+      if (Object.keys(l.valores).every((k) => k === 'contrato' || k === 'mes' || aba.colunas.find((c) => c.chave === k)?.tipo === 'auto') && l.valores.contrato != null && l.valores.mes != null) {
+        aindaNaoPagos++;
+        continue;
+      }
       const v = converterLinha(aba, l, erros);
       if (!v) {
         r.ignorados++;
@@ -906,6 +927,12 @@ export function planejarImportacao(atual: Database, leitura: Leitura, hoje: ISOD
     const doMesmoDia = (x: Linha) => pagamentos.filter((p) => doSistema.has(p.id) && !casados.has(p.id) && p.contratoId === x.contratoId && p.ref === x.mes && p.data === x.data);
     // 1ª passada: linha igual a um pagamento do sistema (mesmo valor); multa e desconto podem ter mudado
     const restantes: Linha[] = [];
+    if (aindaNaoPagos) {
+      avisos.push({
+        aba: aba.nome,
+        texto: `${aindaNaoPagos === 1 ? '1 linha só com contrato e mês' : `${aindaNaoPagos} linhas só com contrato e mês`}, sem data nem valor: ${aindaNaoPagos === 1 ? 'conta' : 'contam'} como ainda não pago. Quando receber, lance na tela Aluguéis.`,
+      });
+    }
     for (const x of validas) {
       const igual = doMesmoDia(x).find((p) => p.valor === x.valor);
       if (!igual) {

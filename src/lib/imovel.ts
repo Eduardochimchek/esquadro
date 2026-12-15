@@ -1,0 +1,32 @@
+// O que o nome curto do imóvel já diz: o tipo ("KITINETE - 001" é kitnet) e o número da unidade (001).
+// Vários imóveis no mesmo endereço (kitnets e salas no nº 723) só se distinguem por esse número.
+
+const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/** Começo do nome e o tipo correspondente (os tipos são os da lista `tipoImovel` do modelo da planilha). */
+const TIPO_PELO_NOME: [RegExp, string][] = [
+  [/^(kitnets?|kitinetes?|quitinetes?|quitnets?|kit)\b/, 'Kitnet'],
+  [/^(apartamento|apto|ap)\b/, 'Apartamento'],
+  [/^(sala|conjunto comercial)\b/, 'Sala comercial'],
+  [/^loja\b/, 'Loja'],
+  [/^(galpao|deposito|barracao)\b/, 'Galpão ou depósito'],
+  [/^predio\b/, 'Prédio'],
+  [/^(terreno|lote)\b/, 'Terreno'],
+  [/^(sitio|chacara)\b/, 'Sítio ou chácara'],
+  [/^(box|garagem|vaga)\b/, 'Box ou garagem'],
+  [/^(casa|sobrado)\b/, 'Casa'],
+];
+
+export function tipoPeloNome(nome: string | undefined): string | undefined {
+  const n = semAcento(nome ?? '');
+  return TIPO_PELO_NOME.find(([re]) => re.test(n))?.[1];
+}
+
+// o número tem de vir logo depois da palavra: "Sala 302" sim, "Casa da Rua 7" e "Casa 12 de Outubro" não
+const UNIDADE =
+  /^(?:kitnet|kitinete|quitinete|quitnet|kit|apartamento|apto|ap|sala(?: comercial)?|loja|box|garagem|vaga|casa)[\s.:-]*(?:n[º°o.]*\s*)?(\d+[a-z]?)\b(?!\s+de\b)/;
+
+/** Número da unidade escrito no nome curto, como foi digitado ("001", "302", "2B"). */
+export function unidadePeloNome(nome: string | undefined): string | undefined {
+  return UNIDADE.exec(semAcento(nome ?? ''))?.[1].toUpperCase();
+}

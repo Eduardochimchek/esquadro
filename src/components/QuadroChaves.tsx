@@ -7,6 +7,7 @@ import { ChaveDesenho } from './Icone';
 import type { Database, Imovel } from '../data/types';
 import { contratoAtualDoImovel, parcelasDoContrato, pessoa, primeiroNome, situacaoContrato } from '../data/selectors';
 import { diffDias } from '../lib/dates';
+import { unidadePeloNome } from '../lib/imovel';
 
 type Estado = { carimbo?: string; nivel?: 'critico' | 'atencao' | 'livre' | 'mudo'; quem: string; vago: boolean; ordem: number };
 
@@ -28,16 +29,19 @@ export function estadoDoImovel(db: Database, im: Imovel, hoje: string): Estado {
   return { quem: inq, vago: false, ordem: 5 };
 }
 
-/** Número que vai em destaque na etiqueta: o da porta, ou o apto/sala. */
+/** Número do apto, sala ou kitnet: o do complemento ou, sem ele, o do nome curto ("KITINETE - 001"). */
+const numeroDaUnidade = (im: Imovel): string | undefined => im.endereco.complemento?.match(/\d+[A-Z]?/i)?.[0] ?? unidadePeloNome(im.apelido);
+
+/** Número que vai em destaque na etiqueta: o da unidade ou, sem ela, o da porta. */
 export function numeroDaEtiqueta(im: Imovel): string {
-  const comp = im.endereco.complemento?.match(/\d+[A-Z]?/i)?.[0];
-  return comp ?? im.endereco.numero ?? im.codigo?.replace(/^\D+-?/, '') ?? '·';
+  return numeroDaUnidade(im) ?? im.endereco.numero ?? im.codigo?.replace(/^\D+-?/, '') ?? '·';
 }
 
 export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: Imovel; hoje: string; estado?: Estado }) {
   const e = estado ?? estadoDoImovel(db, imovel, hoje);
   const rua = (imovel.endereco.logradouro ?? imovel.apelido).replace(/^(Rua|Avenida|Av\.|Travessa|Estrada|Alameda)\s+/i, (m) => ({ rua: 'R. ', avenida: 'Av. ', 'av.': 'Av. ', travessa: 'Tv. ', estrada: 'Estr. ', alameda: 'Al. ' })[m.trim().toLowerCase()] ?? m);
-  const temComplemento = !!imovel.endereco.complemento?.match(/\d/);
+  const unidade = numeroDaUnidade(imovel);
+  const mostraPorta = !!unidade && !!imovel.endereco.numero && unidade !== imovel.endereco.numero;
   return (
     <li className="gancho">
       <span className="gancho__prego" />
@@ -45,7 +49,7 @@ export function Etiqueta({ db, imovel, hoje, estado }: { db: Database; imovel: I
       <Link to={`/imoveis/${imovel.id}`} className="etiqueta">
         <span className="etiqueta__corpo">
           <span className="so-leitor">{imovel.apelido}: </span>
-          <span className="etiqueta__tipo">{temComplemento ? `${imovel.tipo}, nº ${imovel.endereco.numero ?? ''}` : imovel.tipo}</span>
+          <span className="etiqueta__tipo">{mostraPorta ? `${imovel.tipo}, nº ${imovel.endereco.numero}` : imovel.tipo}</span>
           <span className="etiqueta__numero">{numeroDaEtiqueta(imovel)}</span>
           <span className="etiqueta__rua">{rua}</span>
           <span className="etiqueta__quem">{e.quem}</span>
